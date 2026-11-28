@@ -83,13 +83,30 @@ interface ActiveTripSheetProps {
   onNoShowCancel?: (fee: number) => void;
   onAcceptQueued?: () => void;
   onDeclineQueued?: () => void;
-  onCancelTrip: () => void;
+  onCancelTrip: (reason?: string, rateImpact?: boolean) => void;
   onOpenPreferences: () => void;
   onShareCompletedReceipt?: () => void;
   onExpandedChange?: (expanded: boolean) => void;
 }
 
 const RIDER_TAGS = ['Friendly', 'Ready at pickup', 'Great tipper', 'Late at curb', 'Left item'];
+
+const CANCEL_REASONS_RIDE: Array<{ label: string; rateImpact: boolean }> = [
+  { label: 'Rider did not show up', rateImpact: false },
+  { label: 'Unsafe pickup spot', rateImpact: false },
+  { label: 'Unaccompanied minor / no car seat', rateImpact: false },
+  { label: 'Too many riders or luggage', rateImpact: true },
+  { label: 'Heavy traffic / road closed', rateImpact: true },
+  { label: 'Accepted by accident', rateImpact: true },
+];
+
+const CANCEL_REASONS_EATS: Array<{ label: string; rateImpact: boolean }> = [
+  { label: 'Restaurant closed or unable to fulfil', rateImpact: false },
+  { label: 'Order not ready — excessive wait', rateImpact: false },
+  { label: 'Already picked up by another courier', rateImpact: false },
+  { label: 'Order too large for delivery bag', rateImpact: true },
+  { label: 'Accepted by accident', rateImpact: true },
+];
 
 export const ActiveTripSheet: React.FC<ActiveTripSheetProps> = ({
   trip,
@@ -144,6 +161,11 @@ export const ActiveTripSheet: React.FC<ActiveTripSheetProps> = ({
   const [showTripDetails, setShowTripDetails] = useState(false);
   const [showPinGate, setShowPinGate] = useState(false);
   const [showStartConfirm, setShowStartConfirm] = useState(false);
+  const [showCancelPicker, setShowCancelPicker] = useState(false);
+  const [checkedEatsItems, setCheckedEatsItems] = useState<Record<number, boolean>>({});
+  const [orderNotReadyReported, setOrderNotReadyReported] = useState(false);
+  const [ageVerifiedConfirmed, setAgeVerifiedConfirmed] = useState(false);
+  const [cashTenderedAmount, setCashTenderedAmount] = useState<number | null>(null);
   const [eatsDeliveryProof, setEatsDeliveryProof] = useState<'none' | 'photo_taken' | 'handed'>('none');
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
@@ -177,6 +199,11 @@ export const ActiveTripSheet: React.FC<ActiveTripSheetProps> = ({
     setSelectedRating(5);
     setMaskedCallActive(false);
     setEatsDeliveryProof('none');
+    setShowCancelPicker(false);
+    setCheckedEatsItems({});
+    setOrderNotReadyReported(false);
+    setAgeVerifiedConfirmed(false);
+    setCashTenderedAmount(null);
     setLiveMeterFare(trip.isMeteredFare ? trip.fare : undefined);
     setUnreadChatCount(trip.riderNote || trip.pinCode ? 1 : 0);
     setSheetExpanded(false);
@@ -669,6 +696,62 @@ export const ActiveTripSheet: React.FC<ActiveTripSheetProps> = ({
           isPullUpStage && sheetExpanded ? 'max-h-[74dvh] flex flex-col' : ''
         }`}
       >
+        {/* Sub-modal: Cancellation Reason Picker */}
+        {showCancelPicker && (
+          <div className="p-4 border-b border-black/6 dark:border-white/8 bg-[#FAFAFA] dark:bg-[#1B1D22] space-y-2.5 max-h-[60vh] overflow-y-auto">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h4 className="text-[15.5px] font-extrabold text-black dark:text-white">
+                  Why are you cancelling?
+                </h4>
+                <p className="text-[12px] text-[#545454] dark:text-neutral-400">
+                  Protected reasons keep your cancellation rate unchanged
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCancelPicker(false)}
+                className="w-10 h-10 rounded-full bg-[#EEEEEE] dark:bg-white/10 flex items-center justify-center shrink-0"
+                aria-label="Keep trip"
+              >
+                <X className="w-4 h-4 text-black dark:text-white" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              {(trip.serviceName === 'Uber Eats' ? CANCEL_REASONS_EATS : CANCEL_REASONS_RIDE).map(
+                (item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('decline');
+                      setShowCancelPicker(false);
+                      setShowTripDetails(false);
+                      setSheetExpanded(false);
+                      onCancelTrip(item.label, item.rateImpact);
+                    }}
+                    className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#14151A] border border-black/8 dark:border-white/10 hover:bg-[#FEECEB]/60 dark:hover:bg-red-950/30 flex items-center justify-between gap-2 text-left transition-colors"
+                  >
+                    <span className="text-[13.5px] font-semibold text-black dark:text-white">
+                      {item.label}
+                    </span>
+                    <span
+                      className={`text-[11px] font-bold shrink-0 ${
+                        item.rateImpact
+                          ? 'text-[#B45309] dark:text-amber-300'
+                          : 'text-[#05944F]'
+                      }`}
+                    >
+                      {item.rateImpact ? '+1% cancel rate' : 'No rate impact'}
+                    </span>
+                  </button>
+                )
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Sub-modal: Contact Rider (Chat + Masked Relay Call) */}
         {showRiderContact && (
           <div className="p-4 border-b border-[#EEEEEE] dark:border-white/10 bg-[#FAFAFA] dark:bg-[#1B1D22]">
@@ -871,10 +954,7 @@ export const ActiveTripSheet: React.FC<ActiveTripSheetProps> = ({
               </a>
               <button
                 type="button"
-                onClick={() => {
-                  setShowTripDetails(false);
-                  onCancelTrip();
-                }}
+                onClick={() => setShowCancelPicker(true)}
                 className="h-10 rounded-xl bg-[#FEECEB] dark:bg-red-950/50 text-[#E11900] dark:text-red-300 text-[13px] font-bold hover:bg-[#FDD8D5] transition-colors"
               >
                 Cancel Trip
@@ -1046,9 +1126,9 @@ export const ActiveTripSheet: React.FC<ActiveTripSheetProps> = ({
                   />
                 )}
 
-                {/* Eats Store / Restaurant Pickup Details */}
+                {/* Eats Store / Restaurant Pickup Details & Order Item Checklist */}
                 {trip.serviceName === 'Uber Eats' && trip.merchantName && (
-                  <div className="p-3 rounded-xl bg-[#FFFBEB] dark:bg-amber-950/40 border border-[#F59E0B]/30 space-y-1">
+                  <div className="p-3 rounded-xl bg-[#FFFBEB] dark:bg-amber-950/40 border border-[#F59E0B]/30 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-[12px] font-extrabold text-[#B45309] dark:text-amber-300">
                         <Store className="w-3.5 h-3.5" />
@@ -1069,6 +1149,50 @@ export const ActiveTripSheet: React.FC<ActiveTripSheetProps> = ({
                     <p className="text-[12px] text-[#545454] dark:text-neutral-300 leading-snug">
                       {trip.riderNote || `Order ${trip.eatsOrderCode ?? '#UE'} · Check bag seal & receipt`}
                     </p>
+                    {trip.eatsItems && trip.eatsItems.length > 0 && (
+                      <div className="pt-1.5 border-t border-[#F59E0B]/20 space-y-1">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-[#92400E] dark:text-amber-200 tabular-nums">
+                          <span>Items to verify</span>
+                          <span>
+                            {trip.eatsItems.filter((_, i) => Boolean(checkedEatsItems[i])).length}/
+                            {trip.eatsItems.length} checked
+                          </span>
+                        </div>
+                        {trip.eatsItems.map((itemLabel, idx) => {
+                          const checked = Boolean(checkedEatsItems[idx]);
+                          return (
+                            <button
+                              key={`${itemLabel}-${idx}`}
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic('light');
+                                setCheckedEatsItems((prev) => ({ ...prev, [idx]: !prev[idx] }));
+                              }}
+                              className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg bg-white/80 dark:bg-black/25 flex items-center justify-between gap-2 text-left transition-colors"
+                            >
+                              <span
+                                className={`text-[12px] font-medium ${
+                                  checked
+                                    ? 'line-through text-[#757575] dark:text-neutral-400'
+                                    : 'text-black dark:text-white'
+                                }`}
+                              >
+                                {itemLabel}
+                              </span>
+                              <span
+                                className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
+                                  checked
+                                    ? 'bg-[#05944F] text-white'
+                                    : 'border border-black/20 dark:border-white/25'
+                                }`}
+                              >
+                                {checked && <Check className="w-3 h-3 stroke-[3]" />}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1193,10 +1317,7 @@ export const ActiveTripSheet: React.FC<ActiveTripSheetProps> = ({
                   </a>
                   <button
                     type="button"
-                    onClick={() => {
-                      setSheetExpanded(false);
-                      onCancelTrip();
-                    }}
+                    onClick={() => setShowCancelPicker(true)}
                     className="h-11 rounded-xl bg-[#FEECEB] dark:bg-red-950/50 text-[#E11900] dark:text-red-300 text-[12.5px] font-bold hover:bg-[#FDD8D5] transition-colors"
                   >
                     Cancel Trip
@@ -1499,6 +1620,87 @@ export const ActiveTripSheet: React.FC<ActiveTripSheetProps> = ({
                   </button>
                 </div>
 
+                {trip.serviceName === 'Uber Eats' && (
+                  <div className="mb-2.5 space-y-2">
+                    {trip.eatsItems && trip.eatsItems.length > 0 && (
+                      <div className="p-2.5 rounded-xl bg-[#FFFBEB] dark:bg-amber-950/40 border border-[#F59E0B]/30 space-y-1.5">
+                        <div className="flex items-center justify-between text-[11.5px] font-bold text-[#B45309] dark:text-amber-300 tabular-nums">
+                          <span>{trip.merchantName || 'Merchant'} · Check items</span>
+                          <span>
+                            {trip.eatsItems.filter((_, i) => Boolean(checkedEatsItems[i])).length}/
+                            {trip.eatsItems.length}
+                          </span>
+                        </div>
+                        <div className="space-y-1">
+                          {trip.eatsItems.map((itemLabel, idx) => {
+                            const checked = Boolean(checkedEatsItems[idx]);
+                            return (
+                              <button
+                                key={`${itemLabel}-wait-${idx}`}
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic('light');
+                                  setCheckedEatsItems((prev) => ({ ...prev, [idx]: !prev[idx] }));
+                                }}
+                                className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg bg-white/85 dark:bg-black/25 flex items-center justify-between gap-2 text-left"
+                              >
+                                <span
+                                  className={`text-[12px] font-medium ${
+                                    checked
+                                      ? 'line-through text-[#757575] dark:text-neutral-400'
+                                      : 'text-black dark:text-white'
+                                  }`}
+                                >
+                                  {itemLabel}
+                                </span>
+                                <span
+                                  className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
+                                    checked
+                                      ? 'bg-[#05944F] text-white'
+                                      : 'border border-black/20 dark:border-white/25'
+                                  }`}
+                                >
+                                  {checked && <Check className="w-3 h-3 stroke-[3]" />}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('light');
+                          setOrderNotReadyReported(true);
+                        }}
+                        disabled={orderNotReadyReported}
+                        className={`flex-1 min-h-[44px] px-3 rounded-xl text-[12.5px] font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                          orderNotReadyReported
+                            ? 'bg-[#FFF3D6] dark:bg-amber-950/60 text-[#B45309] dark:text-amber-300 border border-[#F59E0B]/30'
+                            : 'bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 text-black dark:text-white'
+                        }`}
+                      >
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                        <span>
+                          {orderNotReadyReported ? 'Order Not Ready Logged' : 'Order Not Ready'}
+                        </span>
+                      </button>
+                      {orderNotReadyReported && (
+                        <button
+                          type="button"
+                          onClick={() => setShowCancelPicker(true)}
+                          className="min-h-[44px] px-3 rounded-xl bg-[#FEECEB] dark:bg-red-950/50 text-[#E11900] dark:text-red-300 text-[12px] font-bold whitespace-nowrap"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {airportBayInfo && (
                   <div className="mb-2.5 px-3 py-2 rounded-xl bg-[#E8F0FE] dark:bg-[#192338] border border-[#276EF1]/30 flex items-center justify-between gap-2">
                     <div className="min-w-0">
@@ -1619,7 +1821,32 @@ export const ActiveTripSheet: React.FC<ActiveTripSheetProps> = ({
               </button>
             </div>
 
-            {trip.serviceName === 'Uber Eats' && eatsDeliveryProof === 'none' ? (
+            {trip.serviceName === 'Uber Eats' && trip.requiresAgeCheck && !ageVerifiedConfirmed ? (
+              <div className="mt-2 p-3.5 rounded-2xl bg-[#FEECEB]/70 dark:bg-red-950/35 border border-[#E11900]/25 space-y-2.5">
+                <div className="flex items-start gap-2.5">
+                  <ShieldAlert className="w-5 h-5 text-[#E11900] dark:text-red-300 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-[13.5px] font-extrabold text-black dark:text-white">
+                      Challenge 25 · Age Verification Required
+                    </p>
+                    <p className="text-[12px] text-[#545454] dark:text-neutral-300 leading-snug mt-0.5">
+                      Ask {trip.riderName} for valid photo ID (Passport or Driving Licence) to confirm 18+ before handing over.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('accept');
+                    setAgeVerifiedConfirmed(true);
+                  }}
+                  className="w-full min-h-[44px] rounded-xl bg-[#05944F] hover:bg-[#047A40] text-white text-[13px] font-bold flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Confirm Customer ID Verified (18+)</span>
+                </button>
+              </div>
+            ) : trip.serviceName === 'Uber Eats' && eatsDeliveryProof === 'none' ? (
               <div className="mt-2 p-3 rounded-2xl bg-[#F6F6F6] dark:bg-white/5 border border-black/10 dark:border-white/10 space-y-2.5">
                 <p className="text-[12.5px] font-bold text-black dark:text-white text-center">
                   Confirm delivery proof for {trip.eatsOrderCode || 'Uber Eats'}
@@ -1652,6 +1879,7 @@ export const ActiveTripSheet: React.FC<ActiveTripSheetProps> = ({
                       {eatsDeliveryProof === 'photo_taken'
                         ? 'Leave-at-door photo captured'
                         : 'Handed directly to customer'}
+                      {trip.requiresAgeCheck && ageVerifiedConfirmed ? ' · 18+ ID Verified' : ''}
                     </span>
                     <button
                       type="button"
@@ -1663,13 +1891,60 @@ export const ActiveTripSheet: React.FC<ActiveTripSheetProps> = ({
                   </div>
                 )}
                 {trip.paymentMethod === 'cash' && trip.isMeteredFare && (
-                  <div className="mb-3">
+                  <div className="mb-2.5 space-y-2">
                     <TaxiMeterWidget
                       trip={trip}
                       stage={stage}
                       navProgress={1}
                       onFareChange={setLiveMeterFare}
                     />
+
+                    {(() => {
+                      const cashDue = liveMeterFare ?? trip.fare;
+                      const noteOptions = [10, 20, 50].filter((n) => n >= cashDue);
+                      const tendered = cashTenderedAmount ?? cashDue;
+                      const changeDue = Math.max(0, Number((tendered - cashDue).toFixed(2)));
+                      return (
+                        <div className="p-3 rounded-2xl bg-[#F6F7F9] dark:bg-white/5 border border-black/8 dark:border-white/10 space-y-2">
+                          <div className="flex items-center justify-between text-[12.5px]">
+                            <span className="font-bold text-black dark:text-white flex items-center gap-1.5">
+                              <Banknote className="w-4 h-4 text-[#05944F]" />
+                              Cash Paid by Rider
+                            </span>
+                            <span className="font-extrabold text-[#05944F] tabular-nums">
+                              {changeDue > 0 ? `Change due: £${changeDue.toFixed(2)}` : 'Exact cash'}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => setCashTenderedAmount(null)}
+                              className={`min-h-[38px] px-3 rounded-lg text-[12px] font-bold tabular-nums transition-colors ${
+                                cashTenderedAmount === null
+                                  ? 'bg-black dark:bg-[#276EF1] text-white'
+                                  : 'bg-white dark:bg-white/10 text-black dark:text-white border border-black/10 dark:border-white/10'
+                              }`}
+                            >
+                              Exact (£{cashDue.toFixed(2)})
+                            </button>
+                            {noteOptions.map((note) => (
+                              <button
+                                key={note}
+                                type="button"
+                                onClick={() => setCashTenderedAmount(note)}
+                                className={`min-h-[38px] px-3 rounded-lg text-[12px] font-bold tabular-nums transition-colors ${
+                                  cashTenderedAmount === note
+                                    ? 'bg-black dark:bg-[#276EF1] text-white'
+                                    : 'bg-white dark:bg-white/10 text-black dark:text-white border border-black/10 dark:border-white/10'
+                                }`}
+                              >
+                                £{note} note
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
 

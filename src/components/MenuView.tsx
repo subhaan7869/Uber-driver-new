@@ -237,12 +237,12 @@ export const MenuView: React.FC<MenuViewProps> = ({
     };
 
     return (
-      <div className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#0E0F12] overflow-hidden">
-        <div className="px-4 pt-15 lg:pt-4 pb-3.5 border-b border-[#EEEEEE] dark:border-white/10 flex items-center gap-3 shrink-0">
+      <div className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#0D0E12] overflow-hidden">
+        <div className="px-4 pt-[max(16px,calc(env(safe-area-inset-top,0px)+10px))] lg:pt-4 pb-3.5 bg-white/92 dark:bg-[#0D0E12]/92 backdrop-blur-xl border-b border-black/6 dark:border-white/8 flex items-center gap-3 shrink-0">
           <button
             type="button"
             onClick={() => setSubView(null)}
-            className="w-10 h-10 rounded-full bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 active:scale-95 flex items-center justify-center transition-all"
+            className="w-11 h-11 rounded-full bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 active:scale-95 flex items-center justify-center transition-all shrink-0"
             aria-label="Back to Menu"
           >
             <ChevronLeft className="w-6 h-6 text-black dark:text-white" />
@@ -832,25 +832,25 @@ export const MenuView: React.FC<MenuViewProps> = ({
   }
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto bg-white dark:bg-[#0E0F12] pb-6">
+    <div className="flex-1 min-h-0 overflow-y-auto bg-white dark:bg-[#0D0E12] pb-6">
       {/* Top Bar with Back Button + Switch Driver Account */}
-      <div className="px-5 pt-15 lg:pt-5 pb-1 flex items-center justify-between">
+      <div className="sticky top-0 z-20 px-5 pt-[max(16px,calc(env(safe-area-inset-top,0px)+10px))] lg:pt-5 pb-3 bg-white/92 dark:bg-[#0D0E12]/92 backdrop-blur-xl border-b border-black/6 dark:border-white/8 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onBack}
-            className="w-10 h-10 rounded-full bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 active:scale-95 flex items-center justify-center transition-all"
+            className="w-11 h-11 rounded-full bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 active:scale-95 flex items-center justify-center transition-all"
             aria-label="Back to Map"
           >
             <ChevronLeft className="w-6 h-6 text-black dark:text-white" />
           </button>
-          <span className="text-[16px] font-bold text-black dark:text-white">Menu</span>
+          <span className="text-[17px] font-bold text-black dark:text-white">Menu</span>
         </div>
 
         <button
           type="button"
           onClick={onOpenAccounts}
-          className="px-3.5 py-2 rounded-full bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 text-[12.5px] font-bold text-black dark:text-white"
+          className="min-h-[44px] px-3.5 rounded-full bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 text-[12.5px] font-bold text-black dark:text-white whitespace-nowrap"
         >
           Switch Account
         </button>

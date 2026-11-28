@@ -335,39 +335,41 @@ export const EarningsView: React.FC<EarningsViewProps> = ({
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto bg-white dark:bg-[#0D0E12] pb-6">
-      <div className="px-5 pt-15 lg:pt-6 pb-4 flex items-center justify-between gap-3 max-w-[680px] mx-auto">
-        <div className="flex items-center gap-3">
+      <div className="sticky top-0 z-20 bg-white/92 dark:bg-[#0D0E12]/92 backdrop-blur-xl border-b border-black/6 dark:border-white/8 mb-4">
+        <div className="px-5 pt-[max(16px,calc(env(safe-area-inset-top,0px)+10px))] lg:pt-5 pb-3.5 flex items-center justify-between gap-3 max-w-[680px] mx-auto">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onBack}
+              className="w-11 h-11 rounded-full bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 active:scale-95 flex items-center justify-center transition-all shrink-0"
+              aria-label="Back to Map"
+            >
+              <ChevronLeft className="w-6 h-6 text-black dark:text-white" />
+            </button>
+            <h1 className="text-[28px] font-extrabold tracking-tight text-black dark:text-white truncate">
+              Earnings
+            </h1>
+          </div>
+
           <button
             type="button"
-            onClick={onBack}
-            className="w-10 h-10 rounded-full bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 active:scale-95 flex items-center justify-center transition-all shrink-0"
-            aria-label="Back to Map"
+            onClick={onTogglePrivacy}
+            className="min-h-[44px] px-3.5 rounded-full bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 active:scale-95 flex items-center gap-1.5 text-[13px] font-bold text-black dark:text-white transition-all whitespace-nowrap shrink-0"
+            aria-label={privacyHidden ? 'Show earnings amounts' : 'Hide earnings amounts'}
           >
-            <ChevronLeft className="w-6 h-6 text-black dark:text-white" />
+            {privacyHidden ? (
+              <>
+                <EyeOff className="w-4 h-4 text-black dark:text-white" />
+                <span>Hidden</span>
+              </>
+            ) : (
+              <>
+                <Eye className="w-4 h-4 text-black dark:text-white" />
+                <span>Privacy</span>
+              </>
+            )}
           </button>
-          <h1 className="text-[32px] font-extrabold tracking-tight text-black dark:text-white">
-            Earnings
-          </h1>
         </div>
-
-        <button
-          type="button"
-          onClick={onTogglePrivacy}
-          className="h-10 px-3.5 rounded-full bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 active:scale-95 flex items-center gap-1.5 text-[13px] font-bold text-black dark:text-white transition-all"
-          aria-label={privacyHidden ? 'Show earnings amounts' : 'Hide earnings amounts'}
-        >
-          {privacyHidden ? (
-            <>
-              <EyeOff className="w-4 h-4 text-black dark:text-white" />
-              <span>Hidden</span>
-            </>
-          ) : (
-            <>
-              <Eye className="w-4 h-4 text-black dark:text-white" />
-              <span>Privacy</span>
-            </>
-          )}
-        </button>
       </div>
 
       <div className="px-5 space-y-5 max-w-[680px] mx-auto">

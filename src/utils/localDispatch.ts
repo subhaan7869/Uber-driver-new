@@ -462,32 +462,33 @@ interface EatsCatalogEntry {
   name: string;
   category: EatsMerchantCategory;
   collectionHint: string;
+  sampleItems: string[];
   requiresAgeCheck?: boolean;
 }
 
 const UK_EATS_CATALOG: EatsCatalogEntry[] = [
-  { name: "Nando's", category: 'restaurant', collectionHint: 'Collect from hot-shelf counter · Seal intact' },
-  { name: 'Tesco Express', category: 'grocery', collectionHint: '2x chilled grocery bags · Ask till #2', requiresAgeCheck: true },
-  { name: 'Wagamama', category: 'restaurant', collectionHint: 'Collect from Delivery Hatch · Keep upright' },
-  { name: "Sainsbury's Local", category: 'grocery', collectionHint: 'Rapid Grocery pickup shelf · Check receipt', requiresAgeCheck: true },
-  { name: 'Dishoom', category: 'restaurant', collectionHint: 'Collect from kitchen dispatch window' },
-  { name: 'Co-op Food', category: 'grocery', collectionHint: 'Basket waiting behind checkout · Bring thermal bag' },
-  { name: 'Five Guys', category: 'restaurant', collectionHint: 'Fries cooked fresh on driver arrival' },
-  { name: 'Boots Pharmacy', category: 'pharmacy', collectionHint: 'Ask healthcare counter for Uber Eats parcel', requiresAgeCheck: true },
-  { name: 'Franco Manca', category: 'restaurant', collectionHint: 'Keep sourdough pizza boxes flat' },
-  { name: 'Morrisons Daily', category: 'grocery', collectionHint: 'Pickup bay at store entrance' },
-  { name: 'Wingstop UK', category: 'restaurant', collectionHint: 'Show courier code at Wingstop counter' },
-  { name: 'M&S Simply Food', category: 'grocery', collectionHint: 'Chilled dine-in bags at Customer Desk' },
-  { name: 'Pret A Manger', category: 'restaurant', collectionHint: 'Coffee & bag waiting on Partner Shelf' },
-  { name: 'Greggs', category: 'restaurant', collectionHint: 'Hot bake bag sealed behind till' },
-  { name: 'Tortilla', category: 'restaurant', collectionHint: 'Ready on Click & Collect rack' },
-  { name: 'Asda Express', category: 'grocery', collectionHint: 'Forecourt Express counter collection', requiresAgeCheck: true },
-  { name: 'Leon', category: 'restaurant', collectionHint: 'Partner pickup window on right' },
-  { name: 'Waitrose Little', category: 'grocery', collectionHint: 'Priority grocery crate at service desk' },
-  { name: 'Itsu', category: 'restaurant', collectionHint: 'Cold sushi & hot broth packed separately' },
-  { name: "McDonald's", category: 'restaurant', collectionHint: 'Delivery bay #1 · Check drink seal' },
-  { name: 'KFC', category: 'restaurant', collectionHint: 'Collect from Driver Waiting Area' },
-  { name: 'PizzaExpress', category: 'restaurant', collectionHint: 'Ask host desk for Uber Eats bag' },
+  { name: "Nando's", category: 'restaurant', collectionHint: 'Collect from hot-shelf counter · Seal intact', sampleItems: ['1x Half Chicken Meal (Medium)', '1x Spicy Rice (Regular)', '2x Garlic Bread · Sealed Bag'] },
+  { name: 'Tesco Express', category: 'grocery', collectionHint: '2x chilled grocery bags · Ask till #2', sampleItems: ['1x Semi-Skimmed Milk 2L', '1x Tesco Finest Meal Deal', '1x Pinot Grigio 75cl (Challenge 25)'], requiresAgeCheck: true },
+  { name: 'Wagamama', category: 'restaurant', collectionHint: 'Collect from Delivery Hatch · Keep upright', sampleItems: ['1x Chicken Katsu Curry', '1x Pork Ramen Broth (Upright)', '1x Chilli Squid'] },
+  { name: "Sainsbury's Local", category: 'grocery', collectionHint: 'Rapid Grocery pickup shelf · Check receipt', sampleItems: ['2x Chilled Grocery Bags', '1x Sourdough Loaf', '1x Craft Lager 4-Pack (Challenge 25)'], requiresAgeCheck: true },
+  { name: 'Dishoom', category: 'restaurant', collectionHint: 'Collect from kitchen dispatch window', sampleItems: ['1x House Black Daal', '2x Garlic Naan', '1x Chicken Ruby · Hot Bag'] },
+  { name: 'Co-op Food', category: 'grocery', collectionHint: 'Basket waiting behind checkout · Bring thermal bag', sampleItems: ['1x Pizza & Ice Cream Bundle', '1x Free Range Eggs (6pk)', '1x Fresh Orange Juice'] },
+  { name: 'Five Guys', category: 'restaurant', collectionHint: 'Fries cooked fresh on driver arrival', sampleItems: ['2x Bacon Cheeseburger', '1x Large Cajun Fries', '1x Oreo Milkshake (Cup Carrier)'] },
+  { name: 'Boots Pharmacy', category: 'pharmacy', collectionHint: 'Ask healthcare counter for Uber Eats parcel', sampleItems: ['1x Cold & Flu Relief Capsules (18+)', '1x Vitamin C Effervescent', '1x Sealed Pharmacy Bag'], requiresAgeCheck: true },
+  { name: 'Franco Manca', category: 'restaurant', collectionHint: 'Keep sourdough pizza boxes flat', sampleItems: ['2x Sourdough Margherita (12")', '1x Spicy Chorizo Pizza', '1x Garlic Dip'] },
+  { name: 'Morrisons Daily', category: 'grocery', collectionHint: 'Pickup bay at store entrance', sampleItems: ['1x Fresh Fruit Basket', '1x Wholemeal Warburtons', '2x Sparkling Water 1.5L'] },
+  { name: 'Wingstop UK', category: 'restaurant', collectionHint: 'Show courier code at Wingstop counter', sampleItems: ['1x 8pc Lemon Pepper Wings', '1x Louisiana Voodoo Fries', '2x Ranch Dip'] },
+  { name: 'M&S Simply Food', category: 'grocery', collectionHint: 'Chilled dine-in bags at Customer Desk', sampleItems: ['1x Gastropub Dine-In Main', '1x Triple Chocolate Dessert', '1x Coleslaw Pot'] },
+  { name: 'Pret A Manger', category: 'restaurant', collectionHint: 'Coffee & bag waiting on Partner Shelf', sampleItems: ['2x Flat White (Lids Sealed)', '1x Chicken Caesar Baguette', '1x Almond Croissant'] },
+  { name: 'Greggs', category: 'restaurant', collectionHint: 'Hot bake bag sealed behind till', sampleItems: ['2x Sausage Roll', '1x Steak Bake', '1x Yum Yum 2-Pack'] },
+  { name: 'Tortilla', category: 'restaurant', collectionHint: 'Ready on Click & Collect rack', sampleItems: ['1x Chicken Burrito Bowl', '1x Tortilla Chips & Salsa', '1x Canned Lemonade'] },
+  { name: 'Asda Express', category: 'grocery', collectionHint: 'Forecourt Express counter collection', sampleItems: ['1x Overnight Essentials Bag', '1x Prosecco 75cl (Challenge 25)', '1x Salted Crisps'], requiresAgeCheck: true },
+  { name: 'Leon', category: 'restaurant', collectionHint: 'Partner pickup window on right', sampleItems: ['1x Moroccan Meatballs Box', '1x Baked Fries', '1x Aioli Dip'] },
+  { name: 'Waitrose Little', category: 'grocery', collectionHint: 'Priority grocery crate at service desk', sampleItems: ['1x Organic Pasta & Pesto', '1x Parmigiano Wedge', '1x Sparkling Elderflower'] },
+  { name: 'Itsu', category: 'restaurant', collectionHint: 'Cold sushi & hot broth packed separately', sampleItems: ['1x Salmon Teriyaki Rice', '1x Miso Soup (Hot Seal)', '1x Veg Gyoza Box'] },
+  { name: "McDonald's", category: 'restaurant', collectionHint: 'Delivery bay #1 · Check drink seal', sampleItems: ['2x Big Mac Large Meal', '1x 6pc Chicken McNuggets', '2x Coke Zero (Drink Carrier)'] },
+  { name: 'KFC', category: 'restaurant', collectionHint: 'Collect from Driver Waiting Area', sampleItems: ['1x Boneless Banquet Box', '1x Popcorn Chicken', '1x Large Gravy Pot'] },
+  { name: 'PizzaExpress', category: 'restaurant', collectionHint: 'Ask host desk for Uber Eats bag', sampleItems: ['1x American Hot Romana', '1x Dough Balls + Garlic Butter', '1x Tiramisu Pot'] },
 ];
 
 const PET_NOTES = [
@@ -940,6 +941,7 @@ export function generateLocalTripOffer({
     eatsOrderCode,
     merchantName: selectedMerchant?.name,
     merchantCategory: selectedMerchant?.category,
+    eatsItems: selectedMerchant?.sampleItems,
     requiresAgeCheck: selectedMerchant?.requiresAgeCheck,
     paymentMethod: isCashJob ? 'cash' : 'card',
     isMeteredFare: isCashJob,

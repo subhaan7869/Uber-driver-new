@@ -59,6 +59,7 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { RapidChargersModal } from './components/RapidChargersModal';
 import { ReserveView } from './components/ReserveView';
 import { SafetyToolkitModal } from './components/SafetyToolkitModal';
+import { ShiftSummaryData, ShiftSummaryModal } from './components/ShiftSummaryModal';
 import { TripOfferModal } from './components/TripOfferModal';
 import { TripsMenuView } from './components/TripsMenuView';
 import { UberMap } from './components/UberMap';
@@ -384,6 +385,7 @@ export default function App() {
   );
   const [simSpeedMph, setSimSpeedMph] = useState<number>(0);
   const [navNowMs, setNavNowMs] = useState<number>(() => Date.now());
+  const [shiftSummary, setShiftSummary] = useState<ShiftSummaryData | null>(null);
 
   const anchoredToLastJobRef = useRef<boolean>(Boolean(savedSession?.anchoredToLastJob));
 
@@ -502,6 +504,16 @@ export default function App() {
       activeAccount?.id
     )
   );
+
+  const shiftBaselineRef = useRef<{
+    tripsCount: number;
+    todayEarnings: number;
+    miles: number;
+  }>({
+    tripsCount: ledger.completedTrips.length,
+    todayEarnings: ledger.dailyTotals[getLocalDateKey()] ?? 0,
+    miles: ledger.completedTrips.reduce((s, t) => s + t.distanceMiles, 0),
+  });
 
   const {
     user: googleUser,
@@ -2538,6 +2550,12 @@ export default function App() {
     uberSounds.play('online');
     triggerHaptic('online');
     const now = Date.now();
+    shiftBaselineRef.current = {
+      tripsCount: ledger.completedTrips.length,
+      todayEarnings: ledger.dailyTotals[getLocalDateKey()] ?? 0,
+      miles: ledger.completedTrips.reduce((s, t) => s + t.distanceMiles, 0),
+    };
+    setShiftSummary(null);
     setOnlineStatus('online');
     setOnlineStartedAt(now);
     setOnlineElapsedSec(0);
@@ -2568,7 +2586,7 @@ export default function App() {
       return;
     }
     showToast("You're online — Trip Radar active");
-  }, [activeAccount?.name, nativeBubblePerms.overlayGranted, preferences.floatingDotAlertMode, showToast]);
+  }, [activeAccount?.name, ledger.completedTrips, ledger.dailyTotals, nativeBubblePerms.overlayGranted, preferences.floatingDotAlertMode, showToast]);
 
   const handleToggleOnline = () => {
     uberSounds.unlock();
@@ -2612,6 +2630,16 @@ export default function App() {
       completeGoOnline();
     } else {
       const finalElapsedLabel = formatOnlineTimer(onlineElapsedSec);
+      const currentKey = getLocalDateKey();
+      const currentTodayEarnings = ledger.dailyTotals[currentKey] ?? 0;
+      const currentTotalMiles = ledger.completedTrips.reduce((s, t) => s + t.distanceMiles, 0);
+      const sessionTrips = Math.max(0, ledger.completedTrips.length - shiftBaselineRef.current.tripsCount);
+      const sessionEarned = Math.max(0, Number((currentTodayEarnings - shiftBaselineRef.current.todayEarnings).toFixed(2)));
+      const sessionMiles = Math.max(0, Number((currentTotalMiles - shiftBaselineRef.current.miles).toFixed(1)));
+      const costPerMile = preferences.costSettings?.fuelOrKwhPerMileGbp ?? 0.16;
+      const estCosts = Number((sessionMiles * costPerMile).toFixed(2));
+      const netProfit = Number((sessionEarned - estCosts).toFixed(2));
+
       uberSounds.play('offline');
       triggerHaptic('offline');
       setOnlineStatus('offline');
@@ -2630,6 +2658,17 @@ export default function App() {
       if (!isNativeAndroidApk() && document.fullscreenElement && document.exitFullscreen) {
         void document.exitFullscreen().catch(() => {});
       }
+      setShiftSummary({
+        durationSec: onlineElapsedSec,
+        tripsCompleted: sessionTrips,
+        grossEarned: sessionEarned,
+        milesDriven: sessionMiles,
+        estCosts,
+        netProfit,
+        acceptanceRate: activeAccount?.acceptanceRate ?? 94,
+        cancellationRate: activeAccount?.cancellationRate ?? 2,
+        city: getResolvedLocalCityName(driverPosRef.current),
+      });
       showToast(`You're offline · Online ${finalElapsedLabel}`);
     }
   };
@@ -3832,10 +3871,10 @@ export default function App() {
     showToast(`Rider no-show fee +£${fee.toFixed(2)} added (0% cancel impact)`);
   };
 
-  const handleCancelTrip = () => {
+  const handleCancelTrip = (reason?: string, rateImpact = true) => {
     uberSounds.play('decline');
     triggerHaptic('decline');
-    if (activeAccount?.id) {
+    if (rateImpact && activeAccount?.id) {
       setAccounts((prev) =>
         prev.map((acct) =>
           acct.id === activeAccount.id
@@ -3853,7 +3892,13 @@ export default function App() {
     setTrafficAlert(null);
     setRiderChangeOffer(null);
     setTripStage('idle');
-    showToast('Trip cancelled · Cancellation rate updated');
+    showToast(
+      reason
+        ? rateImpact
+          ? `Trip cancelled (${reason}) · Cancellation rate updated`
+          : `Trip cancelled (${reason}) · 0% rate impact`
+        : 'Trip cancelled · Cancellation rate updated'
+    );
   };
 
   const handleAddMapReport = (category: MapReportCategory, label: string) => {
@@ -6536,6 +6581,17 @@ export default function App() {
             </button>
           </div>
         </div>
+      )}
+
+      {shiftSummary && (
+        <ShiftSummaryModal
+          summary={shiftSummary}
+          onViewEarnings={() => {
+            setShiftSummary(null);
+            setActiveTab('earnings');
+          }}
+          onClose={() => setShiftSummary(null)}
+        />
       )}
     </div>
   );

@@ -55,9 +55,9 @@ export const ReserveView: React.FC<ReserveViewProps> = ({
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#0E0F12] overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#0D0E12] overflow-hidden">
       {/* Top App Bar */}
-      <div className="px-5 pt-15 lg:pt-5 pb-3 border-b border-[#EEEEEE] dark:border-white/10 flex items-center justify-between gap-3 shrink-0">
+      <div className="px-5 pt-[max(16px,calc(env(safe-area-inset-top,0px)+10px))] lg:pt-5 pb-3 bg-white/92 dark:bg-[#0D0E12]/92 backdrop-blur-xl border-b border-black/6 dark:border-white/8 flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"

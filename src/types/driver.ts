@@ -166,6 +166,7 @@ export interface TripOffer {
   eatsOrderCode?: string;
   merchantName?: string;
   merchantCategory?: EatsMerchantCategory;
+  eatsItems?: string[];
   requiresAgeCheck?: boolean;
   paymentMethod?: PaymentMethod;
   isMeteredFare?: boolean;

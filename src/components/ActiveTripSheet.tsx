@@ -665,7 +665,7 @@ export const ActiveTripSheet: React.FC<ActiveTripSheetProps> = ({
         style={{
           transform: dragOffsetY !== 0 ? `translateY(${dragOffsetY}px)` : undefined,
         }}
-        className={`bg-white dark:bg-[#141416] rounded-t-3xl lg:rounded-2xl shadow-2xl border border-black/10 dark:border-white/10 overflow-hidden transition-transform duration-200 ease-out ${
+        className={`bg-white/96 dark:bg-[#14151A]/96 backdrop-blur-xl rounded-t-3xl lg:rounded-2xl shadow-[0_-10px_36px_rgba(0,0,0,0.16)] border border-black/8 dark:border-white/10 overflow-hidden transition-transform duration-200 ease-out ${
           isPullUpStage && sheetExpanded ? 'max-h-[74dvh] flex flex-col' : ''
         }`}
       >
@@ -903,8 +903,8 @@ export const ActiveTripSheet: React.FC<ActiveTripSheetProps> = ({
                 aria-expanded={sheetExpanded}
                 aria-label={sheetExpanded ? 'Collapse job details' : 'Pull up job details'}
               >
-                <span className="w-10 h-1.5 rounded-full bg-[#D0D0D4] dark:bg-white/25 group-hover:bg-black/40 dark:group-hover:bg-white/45 transition-colors" />
-                <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wider text-[#6E6E73] dark:text-neutral-400">
+                <span className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/25 group-hover:bg-black/35 dark:group-hover:bg-white/45 transition-colors" />
+                <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#6E6E73] dark:text-neutral-400">
                   {sheetExpanded ? (
                     <>
                       <ChevronDown className="w-3 h-3" />
@@ -1206,7 +1206,7 @@ export const ActiveTripSheet: React.FC<ActiveTripSheetProps> = ({
             )}
 
             {/* Pinned Primary Action Bar */}
-            <div className="px-4 pb-3.5 pt-2 border-t border-[#EEEEEE] dark:border-white/10 flex items-center justify-between gap-2 shrink-0 bg-white dark:bg-[#141416]">
+            <div className="px-4 pb-3.5 pt-2.5 border-t border-black/6 dark:border-white/8 flex items-center justify-between gap-2.5 shrink-0 bg-white/95 dark:bg-[#14151A]/95">
               <button
                 type="button"
                 onClick={() => setShowRiderContact((v) => !v)}

@@ -4960,7 +4960,7 @@ export default function App() {
 
       {/* Root-Level Toast Notification */}
       {toastMsg && (
-        <div className="fixed top-[56px] left-1/2 -translate-x-1/2 z-50 bg-black dark:bg-[#1E2026] text-white text-[13px] font-semibold px-4 py-2.5 rounded-full shadow-xl border border-white/10 flex items-center gap-2 whitespace-nowrap max-w-[92%]">
+        <div className="fixed top-[max(52px,calc(env(safe-area-inset-top,0px)+10px))] left-1/2 -translate-x-1/2 z-50 bg-[#111216]/95 backdrop-blur-xl text-white text-[13px] font-semibold px-4 py-2.5 rounded-full shadow-[0_12px_30px_rgba(0,0,0,0.28)] border border-white/12 flex items-center gap-2 whitespace-nowrap max-w-[92%]">
           <CheckCircle2 className="w-4 h-4 text-[#05944F] shrink-0" />
           <span className="truncate">{toastMsg}</span>
         </div>
@@ -4968,7 +4968,7 @@ export default function App() {
 
       {/* Root-Level Push / In-App Notification Banner */}
       {inAppBanner && (
-        <div className="fixed top-[56px] left-1/2 -translate-x-1/2 z-50 w-[min(92vw,390px)]">
+        <div className="fixed top-[max(52px,calc(env(safe-area-inset-top,0px)+10px))] left-1/2 -translate-x-1/2 z-50 w-[min(92vw,390px)]">
           <div className="rounded-2xl bg-[#111111] text-white p-3.5 shadow-2xl border border-white/15 flex items-start gap-3">
             <div className="w-9 h-9 rounded-xl bg-[#276EF1] flex items-center justify-center shrink-0">
               <Bell className="w-4 h-4 text-white" />
@@ -5061,8 +5061,10 @@ export default function App() {
           {/* Compact UK Map Layers Popover */}
           {showMapLayersPopover && (
             <div
-              className={`absolute right-16 z-30 w-56 rounded-2xl bg-white/95 dark:bg-[#16181E]/95 backdrop-blur-md p-3 shadow-2xl border border-black/10 dark:border-white/10 space-y-2 ${
-                tripStage === 'idle' ? 'top-[116px]' : 'top-[214px]'
+              className={`absolute right-16 z-30 w-56 rounded-2xl bg-white/94 dark:bg-[#15171C]/94 backdrop-blur-xl p-3.5 shadow-[0_14px_34px_rgba(0,0,0,0.18)] border border-black/8 dark:border-white/10 space-y-2 ${
+                tripStage === 'idle'
+                  ? 'top-[max(114px,calc(env(safe-area-inset-top,0px)+74px))]'
+                  : 'top-[max(216px,calc(env(safe-area-inset-top,0px)+176px))]'
               }`}
             >
               <div className="flex items-center justify-between">
@@ -5130,18 +5132,18 @@ export default function App() {
 
           {/* TOP BAR OVERLAY ON MAP */}
           {tripStage === 'idle' ? (
-            <div className="absolute top-[54px] inset-x-4 z-20 flex items-center justify-between pointer-events-none">
+            <div className="absolute top-[max(52px,calc(env(safe-area-inset-top,0px)+10px))] inset-x-4 z-20 flex items-center justify-between pointer-events-none">
               {/* Left Button: Opens Separate Driver Home Menu */}
               <button
                 type="button"
                 onClick={() => setActiveTab('hub')}
-                className="pointer-events-auto relative w-12 h-12 rounded-full bg-white dark:bg-[#18191D] shadow-lg border border-black/5 dark:border-white/10 flex items-center justify-center hover:bg-[#F8F8F8] dark:hover:bg-[#22242A] active:scale-95 transition-all"
+                className="pointer-events-auto relative w-11 h-11 rounded-full bg-white/92 dark:bg-[#15171C]/92 backdrop-blur-xl shadow-[0_8px_22px_rgba(0,0,0,0.09)] border border-black/8 dark:border-white/10 flex items-center justify-center hover:bg-white dark:hover:bg-[#1E2129] active:scale-95 transition-all"
                 aria-label="Open Driver Home Menu"
                 title="Driver Home Menu"
               >
                 <LayoutGrid className="w-5 h-5 text-black dark:text-white" />
                 {unreadInboxCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-[#276EF1] text-white text-[11px] font-bold flex items-center justify-center tabular-nums shadow-xs">
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#276EF1] text-white text-[10.5px] font-bold flex items-center justify-center tabular-nums shadow-xs">
                     {unreadInboxCount}
                   </span>
                 )}
@@ -5153,20 +5155,20 @@ export default function App() {
                   type="button"
                   onClick={() => setTopPillMode((m) => ((m + 1) % 3) as 0 | 1 | 2)}
                   title="Tap to switch between Today's Earnings, Uber Pro, and Quest"
-                  className="h-11 px-5 rounded-full bg-black dark:bg-[#18191D] text-white shadow-xl border border-white/15 flex items-center gap-2 hover:bg-neutral-900 active:scale-95 transition-all"
+                  className="h-11 px-5 rounded-full bg-[#111216]/95 dark:bg-[#1B1D23]/95 backdrop-blur-xl text-white shadow-[0_10px_28px_rgba(0,0,0,0.22)] border border-white/12 flex items-center gap-2 hover:bg-black active:scale-95 transition-all"
                 >
                   {topPillMode === 0 && (
                     <>
                       <Diamond className="w-4 h-4 fill-[#276EF1] text-[#276EF1]" />
-                      <span className="text-[18px] font-extrabold tracking-tight tabular-nums">
+                      <span className="text-[17.5px] font-extrabold tracking-tight tabular-nums">
                         {ledger.proPoints}
                       </span>
                     </>
                   )}
                   {topPillMode === 1 && (
                     <>
-                      <span className="text-[#05944F] text-[17px] font-extrabold">£</span>
-                      <span className="text-[18px] font-extrabold tracking-tight tabular-nums">
+                      <span className="text-[#05944F] text-[16.5px] font-extrabold">£</span>
+                      <span className="text-[17.5px] font-extrabold tracking-tight tabular-nums">
                         {privacyHidden ? '••••' : todayEarnings.toFixed(2)}
                       </span>
                     </>
@@ -5188,7 +5190,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setPrivacyHidden((v) => !v)}
-                  className="w-11 h-11 rounded-full bg-white dark:bg-[#18191D] shadow-lg border border-black/5 dark:border-white/10 flex items-center justify-center hover:bg-[#F8F8F8] dark:hover:bg-[#22242A] active:scale-95 transition-all"
+                  className="w-11 h-11 rounded-full bg-white/92 dark:bg-[#15171C]/92 backdrop-blur-xl shadow-[0_8px_22px_rgba(0,0,0,0.09)] border border-black/8 dark:border-white/10 flex items-center justify-center hover:bg-white dark:hover:bg-[#1E2129] active:scale-95 transition-all"
                   aria-label={privacyHidden ? 'Show total earned' : 'Hide total earned'}
                   title={privacyHidden ? 'Show total earned' : 'Hide total earned'}
                 >
@@ -5205,7 +5207,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowAccountModal(true)}
-                  className="w-11 h-11 rounded-full bg-white dark:bg-[#18191D] shadow-lg border border-black/5 dark:border-white/10 flex items-center justify-center hover:bg-[#F8F8F8] dark:hover:bg-[#22242A] active:scale-95 transition-all"
+                  className="relative w-11 h-11 rounded-full bg-white/92 dark:bg-[#15171C]/92 backdrop-blur-xl shadow-[0_8px_22px_rgba(0,0,0,0.09)] border border-black/8 dark:border-white/10 flex items-center justify-center hover:bg-white dark:hover:bg-[#1E2129] active:scale-95 transition-all"
                   aria-label="Driver Account"
                   title={`Driver: ${activeAccount.name}`}
                 >
@@ -5215,14 +5217,14 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowDestinationModal(true)}
-                  className={`w-12 h-12 rounded-full shadow-lg border flex items-center justify-center active:scale-95 transition-all ${
+                  className={`w-11 h-11 rounded-full backdrop-blur-xl shadow-[0_8px_22px_rgba(0,0,0,0.09)] border flex items-center justify-center active:scale-95 transition-all ${
                     destination.active
                       ? 'bg-[#276EF1] border-[#276EF1] text-white'
-                      : 'bg-white dark:bg-[#18191D] border-black/5 dark:border-white/10 text-black dark:text-white hover:bg-[#F8F8F8] dark:hover:bg-[#22242A]'
+                      : 'bg-white/92 dark:bg-[#15171C]/92 border-black/8 dark:border-white/10 text-black dark:text-white hover:bg-white dark:hover:bg-[#1E2129]'
                   }`}
                   aria-label="Destination Mode"
                 >
-                  <Search className="w-5 h-5" />
+                  <Search className="w-4.5 h-4.5" />
                 </button>
               </div>
             </div>
@@ -5230,8 +5232,8 @@ export default function App() {
             /* ACTIVE TRIP TURN-BY-TURN TOP NAVIGATION BANNER */
             activeTrip &&
             liveNav && (
-              <div className="absolute top-[54px] inset-x-4 z-20 flex flex-col items-center gap-2 pointer-events-none">
-                <div className="pointer-events-auto w-full max-w-[490px] rounded-2xl bg-[#111111] text-white shadow-2xl overflow-hidden border border-white/10">
+              <div className="absolute top-[max(52px,calc(env(safe-area-inset-top,0px)+10px))] inset-x-4 z-20 flex flex-col items-center gap-2 pointer-events-none">
+                <div className="pointer-events-auto w-full max-w-[490px] rounded-2xl bg-[#111216]/95 backdrop-blur-xl text-white shadow-[0_16px_38px_rgba(0,0,0,0.34)] overflow-hidden border border-white/10">
                   <div className="px-4 py-3 flex items-center gap-3.5">
                     <div
                       className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
@@ -5337,215 +5339,113 @@ export default function App() {
             )
           )}
 
-          {/* Active Destination Mode Banner, Permissions Pill & Optional Install Pill */}
-          {tripStage === 'idle' && (
-            <div className="absolute top-[112px] inset-x-14 z-20 flex flex-col items-center gap-2 pointer-events-none">
-              {destination.active && (
+          {/* Clean Unified Top Contextual Ribbon (1 slim glass bar max so map stays clear) */}
+          {tripStage === 'idle' && !pendingOffer && !showRadarList && (
+            <div className="absolute top-[max(106px,calc(env(safe-area-inset-top,0px)+64px))] inset-x-14 z-20 flex flex-col items-center gap-1.5 pointer-events-none">
+              {destination.active ? (
                 <button
                   type="button"
                   onClick={() => setShowDestinationModal(true)}
-                  className="pointer-events-auto bg-white/95 dark:bg-[#18191D]/95 backdrop-blur-md border border-black/10 dark:border-white/10 rounded-full px-4 py-1.5 shadow-md flex items-center gap-2 text-[12px] font-bold text-black dark:text-white hover:bg-white dark:hover:bg-[#22242A]"
+                  className="pointer-events-auto h-9 px-4 rounded-full bg-white/92 dark:bg-[#15171C]/92 backdrop-blur-xl border border-black/8 dark:border-white/10 shadow-[0_6px_20px_rgba(0,0,0,0.08)] flex items-center gap-2 text-[12px] font-bold text-black dark:text-white hover:bg-white dark:hover:bg-[#1E2129] active:scale-95 transition-all"
                 >
-                  <MapPin className="w-3.5 h-3.5 text-[#276EF1]" />
-                  <span className="truncate max-w-[200px]">
+                  <MapPin className="w-3.5 h-3.5 text-[#276EF1] shrink-0" />
+                  <span className="truncate max-w-[190px]">
                     {currentJobCity} → {destination.destinationName}
                   </span>
-                  <span className="text-[#545454] dark:text-neutral-400 font-medium">
+                  <span className="text-[#6B6B6B] dark:text-neutral-400 font-medium">
                     · {destination.routeType === 'flexible' ? 'Toward' : 'Direct'}
                   </span>
                 </button>
-              )}
-
-              {!destination.active &&
-                !pendingOffer &&
-                !showRadarList &&
-                (anchoredToLastJobRef.current || milesFromMyLocation >= 1.5) && (
-                  <div className="pointer-events-auto flex items-center gap-2 flex-wrap justify-center">
+              ) : anchoredToLastJobRef.current || milesFromMyLocation >= 1.5 ? (
+                <div className="pointer-events-auto flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDestination({
+                        active: true,
+                        destinationName: `Near ${myLocationLabel}`,
+                        destinationAddress: isLiveGpsInUK
+                          ? `${myLocationLabel} · Live GPS Area`
+                          : `${myLocationLabel} City Centre`,
+                        routeType: 'flexible',
+                        arriveBy: 'Toward My Location',
+                        coords: myLocationCoords,
+                      });
+                      showToast(
+                        `Routing jobs from ${currentJobCity} toward ${myLocationLabel}`
+                      );
+                    }}
+                    className="h-9 px-3.5 rounded-full bg-[#276EF1] hover:bg-[#1E5CD4] text-white text-[12px] font-bold shadow-[0_6px_20px_rgba(39,110,241,0.35)] flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
+                  >
+                    <LocateFixed className="w-3.5 h-3.5" />
+                    <span>Jobs → Near {myLocationLabel}</span>
+                  </button>
+                  {anchoredToLastJobRef.current && isLiveGpsInUK && realCoords && (
                     <button
                       type="button"
                       onClick={() => {
-                        setDestination({
-                          active: true,
-                          destinationName: `Near ${myLocationLabel}`,
-                          destinationAddress: isLiveGpsInUK
-                            ? `${myLocationLabel} · Live GPS Area`
-                            : `${myLocationLabel} City Centre`,
-                          routeType: 'flexible',
-                          arriveBy: 'Toward My Location',
-                          coords: myLocationCoords,
-                        });
-                        showToast(
-                          `Routing jobs from ${currentJobCity} toward ${myLocationLabel}`
+                        anchoredToLastJobRef.current = false;
+                        const projected = clampMapCoords(
+                          projectLatLngToMap(realCoords.lat, realCoords.lng)
                         );
+                        driverPosRef.current = projected;
+                        setDriverPos(projected);
+                        setRecenterSignal((s) => s + 1);
+                        showToast(`Moved back to live GPS · ${myLocationLabel}`);
                       }}
-                      className="h-9 px-3.5 rounded-full bg-[#276EF1] hover:bg-[#1E5CD4] text-white text-[12px] font-bold shadow-lg flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
+                      className="h-9 px-3 rounded-full bg-white/92 dark:bg-[#15171C]/92 backdrop-blur-xl text-black dark:text-white text-[11.5px] font-bold shadow-[0_6px_18px_rgba(0,0,0,0.08)] border border-black/8 dark:border-white/10 flex items-center gap-1 active:scale-95 transition-all whitespace-nowrap"
                     >
-                      <LocateFixed className="w-3.5 h-3.5" />
-                      <span>Jobs → Near {myLocationLabel}</span>
+                      <Compass className="w-3.5 h-3.5 text-[#276EF1]" />
+                      <span>GPS</span>
                     </button>
-
-                    {anchoredToLastJobRef.current && isLiveGpsInUK && realCoords && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          anchoredToLastJobRef.current = false;
-                          const projected = clampMapCoords(
-                            projectLatLngToMap(realCoords.lat, realCoords.lng)
-                          );
-                          driverPosRef.current = projected;
-                          setDriverPos(projected);
-                          setRecenterSignal((s) => s + 1);
-                          showToast(`Moved back to live GPS · ${myLocationLabel}`);
-                        }}
-                        className="h-9 px-3 rounded-full bg-white/95 dark:bg-[#18191D]/95 backdrop-blur-md text-black dark:text-white text-[11.5px] font-bold shadow-md border border-black/10 dark:border-white/10 flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
-                      >
-                        <Compass className="w-3.5 h-3.5 text-[#276EF1]" />
-                        <span>Use Live GPS</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-
-              <div className="pointer-events-auto flex items-center gap-2 flex-wrap justify-center">
-                {onlineStatus === 'online' && !pendingOffer && !showRadarList && (
-                  <>
+                  )}
+                </div>
+              ) : onlineStatus === 'online' ? (
+                (() => {
+                  const shiftMin = Math.max(0, activeAccount.drivingMinutesUsedToday ?? 0);
+                  const shiftHrs = Math.floor(shiftMin / 60);
+                  const shiftRemMin = shiftMin % 60;
+                  const estHourly = Math.round(todayEarnings / Math.max(0.5, shiftMin / 60));
+                  return (
                     <button
                       type="button"
                       onClick={() => setOpportunitiesModalMode('trends')}
-                      className="h-9 px-3 rounded-full bg-white/95 dark:bg-[#18191D]/95 backdrop-blur-md text-black dark:text-white text-[11.5px] font-bold shadow-md border border-black/10 dark:border-white/10 flex items-center gap-1.5 whitespace-nowrap"
+                      className="pointer-events-auto h-9 px-4 rounded-full bg-white/92 dark:bg-[#15171C]/92 backdrop-blur-xl text-black dark:text-white text-[12px] font-semibold shadow-[0_6px_20px_rgba(0,0,0,0.08)] border border-black/8 dark:border-white/10 flex items-center gap-1.5 whitespace-nowrap tabular-nums active:scale-95 transition-all max-w-full"
                     >
-                      <Flame className="w-3.5 h-3.5 text-[#D97706]" />
-                      <span>{demandContext.activeSlotLabel} · {demandContext.demandLevel}</span>
+                      <Flame className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+                      <span className="truncate">
+                        {demandContext.activeSlotLabel} · {shiftHrs}h {shiftRemMin}m
+                        {!privacyHidden ? ` · £${estHourly}/hr` : ''}
+                        {streakCount > 0 ? ` · Streak ${streakCount}/3` : ''}
+                        {lockedSurgeBonus > 0 ? ` · +£${lockedSurgeBonus.toFixed(0)} Surge` : ''}
+                        {airportQueue ? ` · ${airportQueue.code} #${airportQueue.position}` : ''}
+                      </span>
                     </button>
-                    {(() => {
-                      const shiftMin = Math.max(0, activeAccount.drivingMinutesUsedToday ?? 0);
-                      const shiftHrs = Math.floor(shiftMin / 60);
-                      const shiftRemMin = shiftMin % 60;
-                      const estHourly = Math.round(
-                        todayEarnings / Math.max(0.5, shiftMin / 60)
-                      );
-                      return (
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('hub')}
-                          className="h-9 px-3 rounded-full bg-black/90 dark:bg-[#18191D]/95 text-white text-[11.5px] font-bold shadow-md border border-white/15 flex items-center gap-1.5 whitespace-nowrap tabular-nums"
-                          title="UK 12h PHV shift driving allowance"
-                        >
-                          <Timer className="w-3.5 h-3.5 text-[#05944F]" />
-                          <span>
-                            Shift {shiftHrs}h {shiftRemMin}m/12h
-                            {!privacyHidden ? ` · £${estHourly}/hr` : ''}
-                          </span>
-                        </button>
-                      );
-                    })()}
-                  </>
-                )}
-                {onlineStatus === 'online' && streakCount > 0 && !pendingOffer && !showRadarList && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('hub')}
-                    className="h-9 px-3 rounded-full bg-[#FFF3D6] dark:bg-amber-950/90 text-[#B45309] dark:text-amber-300 text-[11.5px] font-extrabold shadow-md border border-[#F59E0B]/30 flex items-center gap-1 whitespace-nowrap tabular-nums"
-                  >
-                    <span>Streak {streakCount}/3 · +£12</span>
-                  </button>
-                )}
-                {lockedSurgeBonus > 0 && !pendingOffer && !showRadarList && (
-                  <div className="h-9 px-3 rounded-full bg-[#7C3AED] text-white text-[11.5px] font-extrabold shadow-lg flex items-center gap-1.5 whitespace-nowrap tabular-nums">
-                    <span>
-                      +£{lockedSurgeBonus.toFixed(2)} {lockedSurgeLabel ? `(${lockedSurgeLabel})` : 'Locked'}
-                    </span>
-                  </div>
-                )}
-                {airportQueue && onlineStatus === 'online' && !pendingOffer && !showRadarList && (
-                  <button
-                    type="button"
-                    onClick={() => setOpportunitiesModalMode('airports')}
-                    className="h-9 px-3 rounded-full bg-[#276EF1] text-white text-[11.5px] font-extrabold shadow-lg flex items-center gap-1.5 whitespace-nowrap tabular-nums"
-                  >
-                    <Plane className="w-3.5 h-3.5" />
-                    <span>
-                      {airportQueue.code} Queue #{airportQueue.position}
-                    </span>
-                  </button>
-                )}
-                {!pendingOffer && !showRadarList && (
-                  <button
-                    type="button"
-                    onClick={handleDispatchIntercity}
-                    className="h-9 px-3.5 rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-[12px] font-bold shadow-lg flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
-                  >
-                    <Route className="w-3.5 h-3.5" />
-                    <span>Intercity Job</span>
-                  </button>
-                )}
-                {isNativeAndroidApk() && !nativeBubblePerms.overlayGranted && (
-                  <button
-                    type="button"
-                    onClick={() => setShowPermissionsModal(true)}
-                    className="h-9 px-3.5 rounded-full bg-[#276EF1] hover:bg-[#1E5CD4] text-white text-[12px] font-bold shadow-lg flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
-                  >
-                    <Shield className="w-3.5 h-3.5" />
-                    <span>Enable Floating Dot</span>
-                  </button>
-                )}
-                {isNativeAndroidApk() &&
-                  nativeBubblePerms.overlayGranted &&
-                  onlineStatus === 'online' &&
-                  !pendingOffer &&
-                  !showRadarList && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void previewNativeFloatingBubble();
-                          showToast('Floating Uber dot active for 8s — drag anywhere!');
-                        }}
-                        className="h-9 px-3.5 rounded-full bg-black text-white border border-[#276EF1]/70 text-[12px] font-bold shadow-lg flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
-                      >
-                        <Compass className="w-3.5 h-3.5 text-[#5B9BF8]" />
-                        <span>Test Dot</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const sample = generateLocalTripOffer({
-                            anchorCoords: driverPosRef.current,
-                            realLatLng: getActiveGpsLatLng(),
-                            seedIndex: offerIndex,
-                            includeIntercity: preferences.intercity,
-                            servicePrefs,
-                            surgeLockedBonus: lockedSurgeBonus,
-                            boostBonus: activeBoostBonus,
-                            ccAlreadyPaidToday: ledger.ccPaidDateKey === todayDateKey,
-                            areaPreference: preferences.areaPreference,
-                            destination,
-                            isEV: Boolean(activeAccount?.isEV),
-                            acceptCashJobs: preferences.acceptCashJobs ?? true,
-                          });
-                          setOfferIndex((i) => i + 1);
-                          recordOfferReceived(sample);
-                          void previewNativeFloatingOfferCard(sample);
-                          showToast(`Overlay job card open (${sample.pickupArea}) — tap Accept or X!`);
-                        }}
-                        className="h-9 px-3.5 rounded-full bg-[#276EF1] hover:bg-[#1E5CD4] text-white text-[12px] font-bold shadow-lg flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
-                      >
-                        <span>Test Job Card</span>
-                      </button>
-                    </>
-                  )}
-                {permissionsReadyCount < 3 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowPermissionsModal(true)}
-                    className="h-9 px-3.5 rounded-full bg-white dark:bg-[#18191D] text-black dark:text-white text-[12px] font-bold shadow-lg border border-black/10 dark:border-white/10 flex items-center gap-1.5 hover:bg-[#F3F3F3] dark:hover:bg-[#22242A] active:scale-95 transition-all whitespace-nowrap"
-                  >
-                    <Bell className="w-3.5 h-3.5 text-[#276EF1]" />
-                    <span>Enable Alerts & GPS ({permissionsReadyCount}/3)</span>
-                  </button>
-                )}
-                <PWAInstallButton variant="pill" />
-              </div>
+                  );
+                })()
+              ) : isNativeAndroidApk() && !nativeBubblePerms.overlayGranted ? (
+                <button
+                  type="button"
+                  onClick={() => setShowPermissionsModal(true)}
+                  className="pointer-events-auto h-9 px-3.5 rounded-full bg-[#276EF1] hover:bg-[#1E5CD4] text-white text-[12px] font-bold shadow-lg flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
+                >
+                  <Shield className="w-3.5 h-3.5" />
+                  <span>Enable Floating Dot</span>
+                </button>
+              ) : permissionsReadyCount < 3 ? (
+                <button
+                  type="button"
+                  onClick={() => setShowPermissionsModal(true)}
+                  className="pointer-events-auto h-9 px-3.5 rounded-full bg-white/92 dark:bg-[#15171C]/92 backdrop-blur-xl text-black dark:text-white text-[12px] font-semibold shadow-[0_6px_18px_rgba(0,0,0,0.08)] border border-black/8 dark:border-white/10 flex items-center gap-1.5 hover:bg-white dark:hover:bg-[#1E2129] active:scale-95 transition-all whitespace-nowrap"
+                >
+                  <Bell className="w-3.5 h-3.5 text-[#276EF1]" />
+                  <span>Enable Alerts & GPS ({permissionsReadyCount}/3)</span>
+                </button>
+              ) : (
+                <div className="pointer-events-auto">
+                  <PWAInstallButton variant="pill" />
+                </div>
+              )}
             </div>
           )}
 
@@ -5595,7 +5495,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setShowSafetyModal(true)}
-                    className="w-11 h-11 rounded-full bg-white dark:bg-[#18191D] shadow-lg border border-black/10 dark:border-white/10 flex items-center justify-center hover:bg-[#F8F8F8] dark:hover:bg-[#22242A] active:scale-95 transition-all"
+                    className="w-11 h-11 rounded-full bg-white/92 dark:bg-[#15171C]/92 backdrop-blur-xl shadow-[0_8px_22px_rgba(0,0,0,0.1)] border border-black/8 dark:border-white/10 flex items-center justify-center hover:bg-white dark:hover:bg-[#1E2129] active:scale-95 transition-all"
                     aria-label="Safety Toolkit"
                   >
                     <Shield className="w-5 h-5 text-[#276EF1] stroke-[2.2]" />
@@ -5604,18 +5504,18 @@ export default function App() {
 
                 {/* FLOATING RIGHT MAP CONTROLS (Compact 3-button dock: Quick Tools Tray, Map Report, Recenter GPS) */}
                 <div
-                  className={`absolute right-3.5 z-20 flex flex-col items-center gap-2 ${
-                    tripStage === 'idle' ? 'bottom-[120px]' : 'bottom-[162px]'
+                  className={`absolute right-3.5 z-20 flex flex-col items-center gap-2.5 ${
+                    tripStage === 'idle' ? 'bottom-[118px]' : 'bottom-[162px]'
                   }`}
                 >
-                  {/* Map Tools Button + Horizontal Pop-out Tray (Night Mode, Sound, Trends) */}
+                  {/* Map Tools Button + Horizontal Pop-out Tray (Night Mode, Sound, Vibration, Intercity, Trends) */}
                   <div className="relative">
                     {showMapToolsMenu && (
-                      <div className="absolute right-12 top-0 flex items-center gap-1.5 p-1 rounded-full bg-white/95 dark:bg-[#18191D]/95 backdrop-blur-md shadow-xl border border-black/10 dark:border-white/10">
+                      <div className="absolute right-13 top-0 flex items-center gap-1.5 p-1.5 rounded-full bg-white/95 dark:bg-[#15171C]/95 backdrop-blur-xl shadow-[0_12px_30px_rgba(0,0,0,0.16)] border border-black/8 dark:border-white/10">
                         <button
                           type="button"
                           onClick={handleToggleNightMode}
-                          className="w-9 h-9 rounded-full bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/20 flex items-center justify-center active:scale-95 transition-all"
+                          className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 flex items-center justify-center active:scale-95 transition-all"
                           aria-label={preferences.nightMode ? 'Switch to Day Mode' : 'Switch to Night Mode'}
                           title={preferences.nightMode ? 'Night Mode On' : 'Day Mode'}
                         >
@@ -5637,7 +5537,7 @@ export default function App() {
                               uberSounds.play('exclusiveDispatch');
                             }
                           }}
-                          className="w-9 h-9 rounded-full bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/20 flex items-center justify-center active:scale-95 transition-all"
+                          className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 flex items-center justify-center active:scale-95 transition-all"
                           aria-label={preferences.soundEffects ? 'Mute driver sounds' : 'Unmute driver sounds'}
                           title={preferences.soundEffects ? 'Sounds On' : 'Sounds Muted'}
                         >
@@ -5661,7 +5561,7 @@ export default function App() {
                               willEnable ? 'Vibration & haptics enabled' : 'Vibration muted'
                             );
                           }}
-                          className="w-9 h-9 rounded-full bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/20 flex items-center justify-center active:scale-95 transition-all"
+                          className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 flex items-center justify-center active:scale-95 transition-all"
                           aria-label={
                             (preferences.vibrationEnabled ?? true)
                               ? 'Mute vibration'
@@ -5684,9 +5584,22 @@ export default function App() {
                           type="button"
                           onClick={() => {
                             setShowMapToolsMenu(false);
+                            handleDispatchIntercity();
+                          }}
+                          className="w-9 h-9 rounded-full bg-[#7C3AED]/15 hover:bg-[#7C3AED]/25 flex items-center justify-center active:scale-95 transition-all"
+                          aria-label="Dispatch Intercity job"
+                          title="Intercity Job"
+                        >
+                          <Route className="w-4 h-4 text-[#7C3AED] dark:text-[#C4B5FD]" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMapToolsMenu(false);
                             setOpportunitiesModalMode('trends');
                           }}
-                          className="w-9 h-9 rounded-full bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/20 flex items-center justify-center active:scale-95 transition-all"
+                          className="w-9 h-9 rounded-full bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/20 flex items-center justify-center active:scale-95 transition-all"
                           aria-label="Hourly earnings trends"
                           title="Hourly trends"
                         >
@@ -5701,15 +5614,15 @@ export default function App() {
                         setShowMapLayersPopover(false);
                         setShowMapToolsMenu((v) => !v);
                       }}
-                      className={`w-10 h-10 rounded-full shadow-lg border flex items-center justify-center active:scale-95 transition-all ${
+                      className={`w-11 h-11 rounded-full backdrop-blur-xl shadow-[0_8px_22px_rgba(0,0,0,0.1)] border flex items-center justify-center active:scale-95 transition-all ${
                         showMapToolsMenu
                           ? 'bg-black dark:bg-[#276EF1] text-white border-transparent'
-                          : 'bg-white dark:bg-[#18191D] text-black dark:text-white border-black/10 dark:border-white/10 hover:bg-[#F8F8F8] dark:hover:bg-[#22242A]'
+                          : 'bg-white/92 dark:bg-[#15171C]/92 text-black dark:text-white border-black/8 dark:border-white/10 hover:bg-white dark:hover:bg-[#1E2129]'
                       }`}
-                      aria-label="Map tools: night mode, sound and trends"
-                      title="Night Mode, Sound & Trends"
+                      aria-label="Map tools: night mode, sound, vibration, intercity and trends"
+                      title="Quick Map Tools"
                     >
-                      <MoreHorizontal className="w-4 h-4" />
+                      <MoreHorizontal className="w-4.5 h-4.5" />
                     </button>
                   </div>
 
@@ -5719,11 +5632,11 @@ export default function App() {
                       setShowMapToolsMenu(false);
                       setShowMapReportModal(true);
                     }}
-                    className="w-10 h-10 rounded-full bg-white dark:bg-[#18191D] shadow-lg border border-black/10 dark:border-white/10 flex items-center justify-center hover:bg-[#F8F8F8] dark:hover:bg-[#22242A] active:scale-95 transition-all"
+                    className="w-11 h-11 rounded-full bg-white/92 dark:bg-[#15171C]/92 backdrop-blur-xl shadow-[0_8px_22px_rgba(0,0,0,0.1)] border border-black/8 dark:border-white/10 flex items-center justify-center hover:bg-white dark:hover:bg-[#1E2129] active:scale-95 transition-all"
                     aria-label="Add a map report"
                     title="Add a map report"
                   >
-                    <MessageSquarePlus className="w-4 h-4 text-black dark:text-white" />
+                    <MessageSquarePlus className="w-4.5 h-4.5 text-black dark:text-white" />
                   </button>
 
                   <button
@@ -5743,8 +5656,8 @@ export default function App() {
                       }
                       setRecenterSignal((s) => s + 1);
                     }}
-                    className={`w-11 h-11 rounded-full bg-white dark:bg-[#18191D] shadow-lg border flex items-center justify-center hover:bg-[#F8F8F8] dark:hover:bg-[#22242A] active:scale-95 transition-all ${
-                      isLiveGpsInUK ? 'border-[#276EF1]/35' : 'border-black/10 dark:border-white/10'
+                    className={`w-11 h-11 rounded-full bg-white/92 dark:bg-[#15171C]/92 backdrop-blur-xl shadow-[0_8px_22px_rgba(0,0,0,0.1)] border flex items-center justify-center hover:bg-white dark:hover:bg-[#1E2129] active:scale-95 transition-all ${
+                      isLiveGpsInUK ? 'border-[#276EF1]/35' : 'border-black/8 dark:border-white/10'
                     }`}
                     aria-label="Recenter map"
                     title="Recenter GPS"
@@ -5760,15 +5673,19 @@ export default function App() {
 
           {/* ICONIC CIRCULAR BLUE "GO" BUTTON ON MAP */}
           {onlineStatus === 'offline' && tripStage === 'idle' && (
-            <div className="absolute bottom-[106px] left-1/2 -translate-x-1/2 z-20">
+            <div className="absolute bottom-[106px] left-1/2 -translate-x-1/2 z-20 flex items-center justify-center">
+              <span
+                aria-hidden="true"
+                className="absolute w-[98px] h-[98px] rounded-full bg-[#276EF1]/28 animate-go-pulse pointer-events-none"
+              />
               <button
                 type="button"
                 onClick={handleToggleOnline}
-                className="relative w-[86px] h-[86px] rounded-full bg-[#276EF1] hover:bg-[#1E5CD4] active:scale-95 text-white shadow-2xl flex items-center justify-center transition-all focus:outline-none"
+                className="relative w-[84px] h-[84px] rounded-full bg-gradient-to-b from-[#3378F6] to-[#1D5EE0] hover:from-[#276EF1] hover:to-[#1852CA] active:scale-95 text-white shadow-[0_14px_34px_rgba(39,110,241,0.45)] flex items-center justify-center transition-all focus:outline-none"
                 aria-label="Go online"
               >
-                <span className="absolute inset-1.5 rounded-full border-2 border-white/40 pointer-events-none" />
-                <span className="text-[26px] font-extrabold tracking-tight">Go</span>
+                <span className="absolute inset-1.5 rounded-full border-[1.5px] border-white/35 pointer-events-none" />
+                <span className="text-[25px] font-extrabold tracking-tight">Go</span>
               </button>
             </div>
           )}
@@ -5974,10 +5891,10 @@ export default function App() {
                     setShowStopMenu(true);
                   }
                 }}
-                className="pointer-events-auto w-full max-w-[540px] bg-white dark:bg-[#141416] rounded-t-3xl shadow-[0_-6px_24px_rgba(0,0,0,0.08)] border-t border-black/5 dark:border-white/10"
+                className="pointer-events-auto w-full max-w-[540px] bg-white/95 dark:bg-[#141519]/95 backdrop-blur-xl rounded-t-3xl shadow-[0_-10px_32px_rgba(0,0,0,0.08)] border-t border-black/6 dark:border-white/10"
               >
                 {onlineStatus === 'online' && (
-                  <div className="w-full h-1 bg-[#E8F0FE] dark:bg-white/10 overflow-hidden rounded-t-3xl">
+                  <div className="w-full h-[3px] bg-[#E8F0FE] dark:bg-white/10 overflow-hidden rounded-t-3xl">
                     <div className="w-1/2 h-full bg-[#276EF1] animate-uber-radar" />
                   </div>
                 )}
@@ -5990,7 +5907,7 @@ export default function App() {
                     className="w-full pt-2 pb-0.5 flex flex-col items-center justify-center group"
                     aria-label="Open pull-up menu"
                   >
-                    <span className="w-11 h-1.5 rounded-full bg-black/20 dark:bg-white/25 group-hover:bg-black/35 dark:group-hover:bg-white/40 transition-colors" />
+                    <span className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/25 group-hover:bg-black/35 dark:group-hover:bg-white/40 transition-colors" />
                   </button>
                 )}
 
@@ -5998,7 +5915,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setShowPreferencesModal(true)}
-                    className="w-11 h-11 rounded-full hover:bg-[#F3F3F3] dark:hover:bg-white/10 flex items-center justify-center shrink-0"
+                    className="w-11 h-11 rounded-full hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center shrink-0 transition-colors"
                     aria-label="Driving Preferences"
                   >
                     <SlidersHorizontal className="w-5 h-5 text-black dark:text-white" />
@@ -6536,10 +6453,10 @@ export default function App() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[540px] bg-white dark:bg-[#141416] rounded-t-3xl px-6 pt-3 pb-7 space-y-5 shadow-2xl border-t border-black/10 dark:border-white/10"
+            className="w-full max-w-[540px] bg-white/96 dark:bg-[#14151A]/96 backdrop-blur-xl rounded-t-3xl px-6 pt-3 pb-7 space-y-5 shadow-[0_-16px_48px_rgba(0,0,0,0.24)] border-t border-black/8 dark:border-white/10"
           >
             <div className="flex justify-center">
-              <span className="w-12 h-1.5 rounded-full bg-black/15 dark:bg-white/25" />
+              <span className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/25" />
             </div>
 
             <div className="flex items-center justify-between">

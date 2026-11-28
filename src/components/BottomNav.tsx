@@ -93,7 +93,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   return (
     <nav
       aria-label="Primary navigation"
-      className="w-full bg-white dark:bg-[#141416] border-t border-[#EAEAEA] dark:border-white/10 grid grid-cols-5 h-[64px] shrink-0 z-30"
+      className="w-full bg-white/92 dark:bg-[#121318]/92 backdrop-blur-xl border-t border-black/6 dark:border-white/8 grid grid-cols-5 h-[62px] shrink-0 z-30"
     >
       {items.map((item) => {
         const active = activeTab === item.id;
@@ -102,18 +102,24 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             key={item.id}
             type="button"
             onClick={() => onChangeTab(item.id)}
-            className="relative flex flex-col items-center justify-center gap-1 min-h-[44px] focus:outline-none hover:bg-[#F8F8F8] dark:hover:bg-white/5 transition-colors"
+            className="relative flex flex-col items-center justify-center gap-1 min-h-[44px] focus:outline-none active:scale-95 transition-all"
           >
+            {active && (
+              <span
+                aria-hidden="true"
+                className="absolute top-0 w-7 h-[2.5px] rounded-full bg-black dark:bg-[#276EF1]"
+              />
+            )}
             <div className="relative">
               {item.icon(active)}
               {item.badge && item.badge > 0 ? (
-                <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#276EF1] text-white text-[10px] font-bold flex items-center justify-center tabular-nums leading-none">
+                <span className="absolute -top-1.5 -right-2.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#276EF1] text-white text-[10px] font-bold flex items-center justify-center tabular-nums leading-none shadow-xs">
                   {item.badge > 9 ? '9+' : item.badge}
                 </span>
               ) : null}
             </div>
             <span
-              className={`text-[11px] leading-none tracking-tight whitespace-nowrap ${
+              className={`text-[10.5px] leading-none tracking-tight whitespace-nowrap ${
                 active
                   ? 'font-bold text-black dark:text-white'
                   : 'font-medium text-[#6B6B6B] dark:text-neutral-400'

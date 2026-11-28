@@ -87,20 +87,31 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
     ? 'GPS Active'
     : 'Uber Driver';
 
+  const isIosStandalonePwa =
+    typeof window !== 'undefined' &&
+    typeof navigator !== 'undefined' &&
+    /iPad|iPhone|iPod/i.test(navigator.userAgent || '') &&
+    (window.matchMedia?.('(display-mode: standalone)').matches ||
+      Boolean((navigator as unknown as { standalone?: boolean }).standalone));
+
+  if (isIosStandalonePwa) {
+    return null;
+  }
+
   return (
     <div
       ref={containerRef}
-      className="fixed top-2 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center pointer-events-none"
+      className="fixed top-[max(8px,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-50 flex flex-col items-center pointer-events-none"
     >
       {!expanded ? (
-        /* COMPACT DYNAMIC ISLAND PILL (Fits cleanly inside iPhone notch/status safe center) */
+        /* COMPACT DYNAMIC ISLAND PILL (Fits cleanly on browser viewports without colliding with iOS hardware notch) */
         <div className="pointer-events-auto flex items-center">
           <button
             type="button"
             onClick={() => setExpanded(true)}
             aria-label="Expand Dynamic Island status"
-            className={`h-[32px] rounded-full bg-black text-white shadow-[0_8px_24px_rgba(0,0,0,0.32)] border flex items-center justify-between gap-2 px-2.5 transition-all duration-300 hover:scale-[1.02] active:scale-[0.98] ${
-              isLocationActive ? 'border-[#276EF1]/55' : 'border-white/15'
+            className={`h-[32px] rounded-full bg-[#0C0D10]/95 backdrop-blur-xl text-white shadow-[0_8px_24px_rgba(0,0,0,0.32)] border flex items-center justify-between gap-2 px-2.5 transition-all duration-300 hover:scale-[1.02] active:scale-[0.98] ${
+              isLocationActive ? 'border-[#276EF1]/50' : 'border-white/12'
             } ${
               isTripActive || pendingOffer
                 ? 'min-w-[154px] max-w-[198px] sm:min-w-[196px] sm:max-w-[250px]'

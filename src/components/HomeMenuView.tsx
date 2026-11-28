@@ -148,7 +148,7 @@ export const HomeMenuView: React.FC<HomeMenuViewProps> = ({
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#0E0F12] overflow-hidden">
       {/* Top Bar with Back Button + Night Mode + Account Menu Shortcut */}
-      <div className="px-5 pt-15 lg:pt-5 pb-3 border-b border-[#EEEEEE] dark:border-white/10 flex items-center justify-between shrink-0">
+      <div className="px-5 pt-[max(20px,calc(env(safe-area-inset-top,0px)+12px))] lg:pt-5 pb-3 border-b border-black/6 dark:border-white/10 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -231,48 +231,53 @@ export const HomeMenuView: React.FC<HomeMenuViewProps> = ({
           </button>
         </div>
 
-        {/* Live UK Demand Pacing, Uber Pro Tier, Sticky Surge & Airport FIFO Queue Strip */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="px-3 py-1 rounded-full bg-black dark:bg-[#276EF1] text-white text-[11.5px] font-bold">
-            Uber Pro {account.tier}
-          </span>
+        {/* Clean Unboxed Status Metadata Strip */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] font-medium text-[#545454] dark:text-neutral-400">
+          <span className="font-bold text-black dark:text-white">Uber Pro {account.tier}</span>
           {demandContext && (
-            <button
-              type="button"
-              onClick={() => onOpenOpportunities('trends')}
-              className={`px-3 py-1 rounded-full text-[11.5px] font-bold transition-colors ${
-                demandContext.demandLevel === 'Peak Rush' || demandContext.demandLevel === 'Night Surge'
-                  ? 'bg-[#FFF3D6] dark:bg-amber-950/60 text-[#B45309] dark:text-amber-300'
-                  : 'bg-[#F3F3F3] dark:bg-white/10 text-[#545454] dark:text-neutral-300'
-              }`}
-            >
-              {demandContext.activeSlotLabel} · {demandContext.demandLevel}
-            </button>
+            <>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => onOpenOpportunities('trends')}
+                className={`font-semibold underline-offset-2 hover:underline ${
+                  demandContext.demandLevel === 'Peak Rush' || demandContext.demandLevel === 'Night Surge'
+                    ? 'text-[#B45309] dark:text-amber-300'
+                    : 'text-[#276EF1] dark:text-[#7AB0FF]'
+                }`}
+              >
+                {demandContext.activeSlotLabel} ({demandContext.demandLevel})
+              </button>
+            </>
           )}
-          {lockedSurgeAmount > 0 && (
-            <span className="px-3 py-1 rounded-full bg-[#7A1C79] text-white text-[11.5px] font-bold tabular-nums">
-              +£{lockedSurgeAmount.toFixed(2)} Surge Locked
-            </span>
-          )}
-          {airportQueue && (
-            <span className="px-3 py-1 rounded-full bg-[#E8F0FE] dark:bg-[#276EF1]/20 text-[#276EF1] text-[11.5px] font-bold tabular-nums">
-              {airportQueue.code} FIFO Queue #{airportQueue.position}
-            </span>
-          )}
-          {onlineStatus === 'online' && isOnBreak && (
-            <span className="px-3 py-1 rounded-full bg-[#FEF3C7] dark:bg-amber-950/70 text-[#B45309] dark:text-amber-300 text-[11.5px] font-bold tabular-nums">
-              Coffee Break · {formatMmSs(breakSecondsLeft)}
-            </span>
-          )}
-          <span
-            className={`px-3 py-1 rounded-full text-[11.5px] font-bold tabular-nums ${
-              streakCount > 0
-                ? 'bg-[#FFF3D6] dark:bg-amber-950/60 text-[#B45309] dark:text-amber-300'
-                : 'bg-[#F3F3F3] dark:bg-white/10 text-[#545454] dark:text-neutral-300'
-            }`}
-          >
+          <span aria-hidden="true">·</span>
+          <span className="tabular-nums font-semibold text-black dark:text-neutral-200">
             Streak {streakCount}/3 (+£12)
           </span>
+          {lockedSurgeAmount > 0 && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="font-bold text-[#7A1C79] dark:text-purple-300 tabular-nums">
+                +£{lockedSurgeAmount.toFixed(2)} Surge
+              </span>
+            </>
+          )}
+          {airportQueue && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="font-bold text-[#276EF1] tabular-nums">
+                {airportQueue.code} Queue #{airportQueue.position}
+              </span>
+            </>
+          )}
+          {onlineStatus === 'online' && isOnBreak && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="font-bold text-[#B45309] dark:text-amber-300 tabular-nums">
+                Break {formatMmSs(breakSecondsLeft)}
+              </span>
+            </>
+          )}
         </div>
 
         {/* Face Verification Status Card */}

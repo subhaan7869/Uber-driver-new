@@ -1526,15 +1526,17 @@ export const UberMap: React.FC<UberMapProps> = ({
       {/* Zoom In / Zoom Out + 3D Camera + Map Layers Controls (positioned clear of Top Nav & Bottom Controls) */}
       {!compact && !hideMapControls && (
         <div
-          className={`flex flex-col items-center gap-1.5 absolute right-3.5 z-20 ${
-            tripStage === 'idle' ? 'top-[116px]' : 'top-[214px]'
+          className={`flex flex-col items-center gap-2 absolute right-3.5 z-20 ${
+            tripStage === 'idle'
+              ? 'top-[max(114px,calc(env(safe-area-inset-top,0px)+74px))]'
+              : 'top-[max(216px,calc(env(safe-area-inset-top,0px)+176px))]'
           }`}
         >
-          <div className="flex flex-col w-10 rounded-2xl overflow-hidden bg-white dark:bg-[#1E2028] shadow-lg border border-black/10 dark:border-white/10 divide-y divide-black/10 dark:divide-white/10">
+          <div className="flex flex-col w-11 rounded-2xl overflow-hidden bg-white/92 dark:bg-[#15171C]/92 backdrop-blur-xl shadow-[0_8px_22px_rgba(0,0,0,0.1)] border border-black/8 dark:border-white/10 divide-y divide-black/8 dark:divide-white/10">
             <button
               type="button"
               onClick={handleZoomIn}
-              className="w-10 h-10 flex items-center justify-center text-[19px] font-bold text-black dark:text-white hover:bg-[#F8F8F8] dark:hover:bg-[#2A2D38] active:scale-95 transition-all"
+              className="w-11 h-10 flex items-center justify-center text-[19px] font-semibold text-black dark:text-white hover:bg-black/5 dark:hover:bg-white/10 active:scale-95 transition-all"
               aria-label="Zoom in map"
               title="Zoom in"
             >
@@ -1543,7 +1545,7 @@ export const UberMap: React.FC<UberMapProps> = ({
             <button
               type="button"
               onClick={handleZoomOut}
-              className="w-10 h-10 flex items-center justify-center text-[19px] font-bold text-black dark:text-white hover:bg-[#F8F8F8] dark:hover:bg-[#2A2D38] active:scale-95 transition-all"
+              className="w-11 h-10 flex items-center justify-center text-[19px] font-semibold text-black dark:text-white hover:bg-black/5 dark:hover:bg-white/10 active:scale-95 transition-all"
               aria-label="Zoom out map"
               title="Zoom out"
             >
@@ -1551,17 +1553,17 @@ export const UberMap: React.FC<UberMapProps> = ({
             </button>
           </div>
           {isNavigatingActive && (
-            <div className="flex flex-col w-10 rounded-2xl overflow-hidden bg-white dark:bg-[#1E2028] shadow-lg border border-black/10 dark:border-white/10 divide-y divide-black/10 dark:divide-white/10">
+            <div className="flex flex-col w-11 rounded-2xl overflow-hidden bg-white/92 dark:bg-[#15171C]/92 backdrop-blur-xl shadow-[0_8px_22px_rgba(0,0,0,0.1)] border border-black/8 dark:border-white/10 divide-y divide-black/8 dark:divide-white/10">
               <button
                 type="button"
                 onClick={() => {
                   setRouteOverviewMode(false);
                   setNavCamera3D((v) => !v);
                 }}
-                className={`w-10 h-9 text-[11px] font-extrabold flex items-center justify-center active:scale-95 transition-all ${
+                className={`w-11 h-9 text-[11px] font-extrabold flex items-center justify-center active:scale-95 transition-all ${
                   navCamera3D && !routeOverviewMode
                     ? 'bg-[#276EF1] text-white'
-                    : 'text-black dark:text-white hover:bg-[#F8F8F8] dark:hover:bg-[#2A2D38]'
+                    : 'text-black dark:text-white hover:bg-black/5 dark:hover:bg-white/10'
                 }`}
                 aria-label={navCamera3D ? 'Switch to flat 2D map' : 'Switch to 3D chase cam'}
                 title={navCamera3D ? '3D Chase Cam' : '2D Flat Map'}
@@ -1590,10 +1592,10 @@ export const UberMap: React.FC<UberMapProps> = ({
                     });
                   }
                 }}
-                className={`w-10 h-9 flex items-center justify-center active:scale-95 transition-all ${
+                className={`w-11 h-9 flex items-center justify-center active:scale-95 transition-all ${
                   routeOverviewMode
                     ? 'bg-black dark:bg-[#276EF1] text-white'
-                    : 'text-black dark:text-white hover:bg-[#F8F8F8] dark:hover:bg-[#2A2D38]'
+                    : 'text-black dark:text-white hover:bg-black/5 dark:hover:bg-white/10'
                 }`}
                 aria-label={routeOverviewMode ? 'Return to Turn-by-Turn' : 'Show Full Route Overview'}
                 title={routeOverviewMode ? 'Back to Turn-by-Turn' : 'Route Overview'}
@@ -1606,10 +1608,10 @@ export const UberMap: React.FC<UberMapProps> = ({
             <button
               type="button"
               onClick={onToggleMapLayers}
-              className={`w-10 h-10 rounded-full shadow-lg border flex items-center justify-center active:scale-95 transition-all ${
+              className={`w-11 h-11 rounded-full bg-white/92 dark:bg-[#15171C]/92 backdrop-blur-xl shadow-[0_8px_22px_rgba(0,0,0,0.1)] border flex items-center justify-center active:scale-95 transition-all ${
                 showTrafficLayer || showUKZones
-                  ? 'bg-white dark:bg-[#1E2028] border-[#276EF1]/35 text-[#276EF1]'
-                  : 'bg-white dark:bg-[#1E2028] border-black/10 dark:border-white/10 text-black dark:text-white'
+                  ? 'border-[#276EF1]/35 text-[#276EF1]'
+                  : 'border-black/8 dark:border-white/10 text-black dark:text-white'
               }`}
               aria-label="Toggle UK traffic and ULEZ layers"
               title="UK Traffic & ULEZ Layers"

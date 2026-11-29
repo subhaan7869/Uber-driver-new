@@ -36,7 +36,7 @@ export default defineConfig(() => {
         },
       },
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         includeAssets: [
           'icon.svg',
           'apple-touch-icon.png',
@@ -108,8 +108,6 @@ export default defineConfig(() => {
           importScripts: ['/sw-push.js'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           cleanupOutdatedCaches: true,
-          clientsClaim: true,
-          skipWaiting: true,
           globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff,woff2,mp3}'],
           globIgnores: ['**/assets/aistudio/**', 'version.json'],
           navigateFallbackDenylist: [/^\/version\.json/, /^\/__\//, /^\/sw-push\.js/],
@@ -163,7 +161,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),

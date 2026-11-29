@@ -36,18 +36,8 @@ export function useBackgroundRefresh({
   const onRefreshRef = useRef(onRefreshCycle);
   onRefreshRef.current = onRefreshCycle;
 
-  const triggerRefreshNow = useCallback(async () => {
+  const triggerRefreshNow = useCallback(() => {
     setIsRefreshing(true);
-    try {
-      if ('serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.getRegistration();
-        if (reg) {
-          reg.update().catch(() => {});
-        }
-      }
-    } catch {
-      // Ignore SW update check errors in offline mode
-    }
     setLastRefreshedAt(Date.now());
     setRefreshCount((c) => c + 1);
     onRefreshRef.current?.();

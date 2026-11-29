@@ -296,7 +296,15 @@ export default function App() {
   }, []);
 
   // Boot-up screen & primary navigation / online status
-  const [showBootScreen, setShowBootScreen] = useState<boolean>(true);
+  const [showBootScreen, setShowBootScreen] = useState<boolean>(() => {
+    try {
+      if (sessionStorage.getItem('uber_driver_booted_v1') === '1') return false;
+    } catch {}
+    if (savedSession?.onlineStatus === 'online' || savedSession?.activeTrip) {
+      return false;
+    }
+    return true;
+  });
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [onlineStatus, setOnlineStatus] = useState<DriverOnlineStatus>(
     () => savedSession?.onlineStatus ?? 'offline'
@@ -861,10 +869,10 @@ export default function App() {
     [showToast]
   );
 
-  // Notify driver immediately when a new GitHub -> Vercel deployment triggers auto-restart
+  // Notify driver passively when a new production update is staged
   useEffect(() => {
     const onUpdating = () => {
-      setToastMsg('New update detected — restarting app...');
+      setToastMsg('App update ready — will apply next time you reopen');
     };
     window.addEventListener(APP_UPDATE_EVENT, onUpdating);
     return () => window.removeEventListener(APP_UPDATE_EVENT, onUpdating);
@@ -4926,7 +4934,12 @@ export default function App() {
           <BootScreen
             driverName={rememberedLogin?.name}
             city={activeAccount?.city}
-            onFinish={() => setShowBootScreen(false)}
+            onFinish={() => {
+              try {
+                sessionStorage.setItem('uber_driver_booted_v1', '1');
+              } catch {}
+              setShowBootScreen(false);
+            }}
           />
         )}
         <AccountModal
@@ -4979,7 +4992,12 @@ export default function App() {
         <BootScreen
           driverName={activeAccount?.name}
           city={activeAccount?.city}
-          onFinish={() => setShowBootScreen(false)}
+          onFinish={() => {
+            try {
+              sessionStorage.setItem('uber_driver_booted_v1', '1');
+            } catch {}
+            setShowBootScreen(false);
+          }}
         />
       )}
       <DynamicIsland

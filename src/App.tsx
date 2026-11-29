@@ -592,7 +592,7 @@ export default function App() {
     }
   }, [enrolledOppIds]);
 
-  const activeBoostBonus = enrolledOppIds.includes('opp-2') ? 4.5 : 0;
+  const activeBoostBonus = enrolledOppIds.includes('opp-2') ? 1.5 : 0;
 
   const [lockedSurgeBonus, setLockedSurgeBonus] = useState<number>(0);
   const [lockedSurgeLabel, setLockedSurgeLabel] = useState<string | null>(null);

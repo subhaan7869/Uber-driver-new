@@ -818,59 +818,86 @@ export function generateLocalTripOffer({
     ? detectUKZoneSurcharge(pickupCoordsProjected, dropoffCoordsProjected, ccAlreadyPaidToday, isEV)
     : { appliedLondonCC: false, isAirportZone: false };
 
-  // Realistic UK fare math per service tier
+  // Deterministic pseudo-random roll in [0, 1) so most jobs are realistic low UK rates (~87%) with rare high-paying gems (~13%)
+  const rateSeed =
+    seedIndex * 37 +
+    Math.round(pickupLat * 1000) +
+    Math.round(dropoffLng * 1000) +
+    (type === 'radar' ? 17 : 3);
+  const rateRoll = Math.abs(Math.sin(rateSeed * 12.9898 + 78.233) * 43758.5453) % 1;
+  const isRareHighRate = rateRoll >= 0.87;
+  const isStandardRate = rateRoll >= 0.6 && rateRoll < 0.87;
+
+  const rateTierMultiplier = isRareHighRate
+    ? 1.42 + ((rateRoll - 0.87) / 0.13) * 0.45 // Rare 1.42x - 1.87x high-paying job
+    : isStandardRate
+    ? 0.96 + ((rateRoll - 0.6) / 0.27) * 0.18 // Normal steady 0.96x - 1.14x
+    : 0.74 + (rateRoll / 0.6) * 0.18; // Common low-paying upfront rate 0.74x - 0.92x
+
+  // Realistic UK upfront fare math per service tier
   const perMileRate =
     serviceName === 'UberXL'
-      ? 2.25
+      ? 1.38
       : serviceName === 'Comfort'
-      ? 1.85
+      ? 1.15
       : serviceName === 'Uber Pet'
-      ? 1.72
+      ? 1.08
       : serviceName === 'Uber Eats'
-      ? 1.25
+      ? 0.78
       : effectiveIsIntercity || serviceName === 'Intercity'
-      ? 1.65
-      : 1.5;
+      ? 1.02
+      : 0.92;
 
   const baseSurchargeLabel =
     serviceName === 'Uber Pet'
       ? 'Pet Fee'
-      : isDelivery
-      ? 'Hot Bag Bonus'
+      : isDelivery && isRareHighRate
+      ? 'Priority Order Bonus'
       : zoneInfo.surchargeLabel;
   const baseSurchargeAmount =
     serviceName === 'Uber Pet'
-      ? 3.5
-      : isDelivery && seedIndex % 2 === 0
+      ? 2.0
+      : isDelivery && isRareHighRate
       ? 1.2
       : zoneInfo.surchargeAmount;
 
   const surchargeLabel = baseSurchargeLabel;
   const surchargeAmount = baseSurchargeAmount;
 
-  const generatedSurge =
-    seedIndex % 3 === 0 ? Number((1.75 + (seedIndex % 4) * 0.75).toFixed(2)) : 0;
+  // Surge is rare (~13% rare high-paying spikes, unless driver explicitly locked a surge zone on the map)
+  const generatedSurge = isRareHighRate
+    ? isDelivery
+      ? Number((1.85 + ((rateRoll * 10) % 2.4)).toFixed(2))
+      : Number((3.25 + ((rateRoll * 100) % 5.5)).toFixed(2))
+    : 0;
   const effectiveSurge = Math.max(generatedSurge, surgeLockedBonus);
   const surgeBonus = effectiveSurge > 0 ? Number(effectiveSurge.toFixed(2)) : undefined;
-  const effectiveBoost = boostBonus > 0 ? Number(boostBonus.toFixed(2)) : undefined;
+
+  // Boost+ only applies selectively (~30% of trips inside active Boost zone) rather than every single offer
+  const boostAppliesHere = boostBonus > 0 && (isRareHighRate || seedIndex % 3 === 0);
+  const effectiveBoost = boostAppliesHere ? Number(boostBonus.toFixed(2)) : undefined;
+
+  const rawTripCore =
+    (isDelivery ? 2.35 : 2.15) +
+    tripMiles * perMileRate +
+    tripMinutes * (isDelivery ? 0.06 : 0.09);
 
   const baseFare =
-    (isDelivery ? 2.85 : 3.2) +
-    tripMiles * perMileRate +
-    tripMinutes * (isDelivery ? 0.14 : 0.18) +
+    rawTripCore * rateTierMultiplier +
     (surchargeAmount ?? 0) +
     (surgeBonus ?? 0) +
     (effectiveBoost ?? 0);
+
   const minFare =
     serviceName === 'UberXL'
-      ? 9.5
+      ? 6.5
       : serviceName === 'Uber Pet'
-      ? 8.5
+      ? 5.4
       : serviceName === 'Comfort'
-      ? 7.8
+      ? 4.9
       : isDelivery
-      ? 4.6
-      : 5.8;
+      ? 3.0
+      : 3.65;
   const fare = Number(Math.max(minFare, baseFare).toFixed(2));
 
   const riderName = RIDER_NAMES[seedIndex % RIDER_NAMES.length];
@@ -1116,22 +1143,27 @@ export function generateLocalReserveTrips(
     const chosenService = pickServiceForCategory(category, seed);
     const reserveFee =
       chosenService === 'Reserve · Executive'
-        ? 10.0
+        ? 7.5
         : chosenService === 'Reserve · UberXL'
-        ? 9.0
+        ? 6.5
         : category === 'airport'
-        ? 8.0
-        : 6.0;
+        ? 5.5
+        : 3.5;
     const ratePerMile =
       chosenService === 'Reserve · Executive'
-        ? 2.4
+        ? 1.65
         : chosenService === 'Reserve · UberXL'
-        ? 2.3
+        ? 1.55
         : category === 'airport'
-        ? 1.9
-        : 1.65;
+        ? 1.25
+        : 1.05;
+    const isRareReserveGem = seed % 5 === 4;
+    const reserveMultiplier = isRareReserveGem ? 1.45 : 0.92 + (seed % 3) * 0.08;
     const estimatedFare = Number(
-      Math.max(16.5, reserveFee + 4.5 + tripMiles * ratePerMile + tripMinutes * 0.2).toFixed(2)
+      Math.max(
+        10.5,
+        (reserveFee + 2.8 + tripMiles * ratePerMile + tripMinutes * 0.12) * reserveMultiplier
+      ).toFixed(2)
     );
 
     results.push({

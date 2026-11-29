@@ -220,36 +220,36 @@ const EATS_RESTAURANTS_BY_SLOT: Record<
   }>
 > = {
   morning: [
-    { name: 'Pret A Manger', category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 16, avgPayoutGbp: 7.4, prepWaitMin: 2, peakNote: 'Morning coffee & pastry rush' },
-    { name: 'Greggs', category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 19, avgPayoutGbp: 6.5, prepWaitMin: 2, peakNote: 'Breakfast baps & hot drinks' },
-    { name: "McDonald's", category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 21, avgPayoutGbp: 7.2, prepWaitMin: 3, peakNote: 'Breakfast McMuffin surge' },
-    { name: 'Leon', category: 'restaurant', busyTier: 'busy', estOrdersPerHr: 11, avgPayoutGbp: 7.9, prepWaitMin: 3, peakNote: 'Commuter office orders' },
-    { name: 'Tesco Express', category: 'grocery', busyTier: 'busy', estOrdersPerHr: 10, avgPayoutGbp: 8.6, prepWaitMin: 4, peakNote: 'Morning grocery top-ups' },
-    { name: 'Boots Pharmacy', category: 'pharmacy', busyTier: 'busy', estOrdersPerHr: 8, avgPayoutGbp: 9.1, prepWaitMin: 3, peakNote: 'Rapid health & essentials' },
+    { name: 'Pret A Manger', category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 16, avgPayoutGbp: 3.9, prepWaitMin: 2, peakNote: 'Morning coffee & pastry rush' },
+    { name: 'Greggs', category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 19, avgPayoutGbp: 3.4, prepWaitMin: 2, peakNote: 'Breakfast baps & hot drinks' },
+    { name: "McDonald's", category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 21, avgPayoutGbp: 3.7, prepWaitMin: 3, peakNote: 'Breakfast McMuffin surge' },
+    { name: 'Leon', category: 'restaurant', busyTier: 'busy', estOrdersPerHr: 11, avgPayoutGbp: 4.3, prepWaitMin: 3, peakNote: 'Commuter office orders' },
+    { name: 'Tesco Express', category: 'grocery', busyTier: 'busy', estOrdersPerHr: 10, avgPayoutGbp: 4.8, prepWaitMin: 4, peakNote: 'Morning grocery top-ups' },
+    { name: 'Boots Pharmacy', category: 'pharmacy', busyTier: 'busy', estOrdersPerHr: 8, avgPayoutGbp: 5.2, prepWaitMin: 3, peakNote: 'Rapid health & essentials' },
   ],
   afternoon: [
-    { name: "Nando's", category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 15, avgPayoutGbp: 8.9, prepWaitMin: 4, peakNote: 'Afternoon lunch & peri-peri orders' },
-    { name: 'Wagamama', category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 14, avgPayoutGbp: 9.4, prepWaitMin: 4, peakNote: 'Busy kitchen hatch · Doubles likely' },
-    { name: 'Itsu', category: 'restaurant', busyTier: 'busy', estOrdersPerHr: 12, avgPayoutGbp: 7.6, prepWaitMin: 2, peakNote: 'Quick lunch bag collection' },
-    { name: 'Tortilla', category: 'restaurant', busyTier: 'busy', estOrdersPerHr: 11, avgPayoutGbp: 7.8, prepWaitMin: 2, peakNote: 'High street burrito rush' },
-    { name: "Sainsbury's Local", category: 'grocery', busyTier: 'busy', estOrdersPerHr: 9, avgPayoutGbp: 8.5, prepWaitMin: 3, peakNote: 'Afternoon snack & grocery drops' },
-    { name: 'Five Guys', category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 13, avgPayoutGbp: 9.2, prepWaitMin: 5, peakNote: 'Fresh fries cooked on arrival' },
+    { name: "Nando's", category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 15, avgPayoutGbp: 4.6, prepWaitMin: 4, peakNote: 'Afternoon lunch & peri-peri orders' },
+    { name: 'Wagamama', category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 14, avgPayoutGbp: 5.1, prepWaitMin: 4, peakNote: 'Busy kitchen hatch · Doubles likely' },
+    { name: 'Itsu', category: 'restaurant', busyTier: 'busy', estOrdersPerHr: 12, avgPayoutGbp: 3.9, prepWaitMin: 2, peakNote: 'Quick lunch bag collection' },
+    { name: 'Tortilla', category: 'restaurant', busyTier: 'busy', estOrdersPerHr: 11, avgPayoutGbp: 4.1, prepWaitMin: 2, peakNote: 'High street burrito rush' },
+    { name: "Sainsbury's Local", category: 'grocery', busyTier: 'busy', estOrdersPerHr: 9, avgPayoutGbp: 4.7, prepWaitMin: 3, peakNote: 'Afternoon snack & grocery drops' },
+    { name: 'Five Guys', category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 13, avgPayoutGbp: 4.9, prepWaitMin: 5, peakNote: 'Fresh fries cooked on arrival' },
   ],
   evening: [
-    { name: 'Dishoom', category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 18, avgPayoutGbp: 10.6, prepWaitMin: 4, peakNote: 'Evening dinner hotspot · High tips' },
-    { name: 'Wingstop UK', category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 20, avgPayoutGbp: 9.8, prepWaitMin: 4, peakNote: 'Peak dinner orders · Stacked drops' },
-    { name: 'Five Guys', category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 17, avgPayoutGbp: 9.5, prepWaitMin: 5, peakNote: 'Steady double-order queue' },
-    { name: "Nando's", category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 19, avgPayoutGbp: 9.2, prepWaitMin: 4, peakNote: 'Hot shelf full · Minimal wait' },
-    { name: 'PizzaExpress', category: 'restaurant', busyTier: 'busy', estOrdersPerHr: 12, avgPayoutGbp: 9.9, prepWaitMin: 5, peakNote: 'Family dinner deliveries' },
-    { name: 'Co-op Food', category: 'grocery', busyTier: 'busy', estOrdersPerHr: 11, avgPayoutGbp: 8.4, prepWaitMin: 3, peakNote: 'Evening meal-deal baskets' },
+    { name: 'Dishoom', category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 18, avgPayoutGbp: 6.4, prepWaitMin: 4, peakNote: 'Evening dinner hotspot · Occasional high tips' },
+    { name: 'Wingstop UK', category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 20, avgPayoutGbp: 5.5, prepWaitMin: 4, peakNote: 'Peak dinner orders · Stacked drops' },
+    { name: 'Five Guys', category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 17, avgPayoutGbp: 5.2, prepWaitMin: 5, peakNote: 'Steady double-order queue' },
+    { name: "Nando's", category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 19, avgPayoutGbp: 4.9, prepWaitMin: 4, peakNote: 'Hot shelf full · Minimal wait' },
+    { name: 'PizzaExpress', category: 'restaurant', busyTier: 'busy', estOrdersPerHr: 12, avgPayoutGbp: 5.4, prepWaitMin: 5, peakNote: 'Family dinner deliveries' },
+    { name: 'Co-op Food', category: 'grocery', busyTier: 'busy', estOrdersPerHr: 11, avgPayoutGbp: 4.5, prepWaitMin: 3, peakNote: 'Evening meal-deal baskets' },
   ],
   late_night: [
-    { name: "McDonald's", category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 24, avgPayoutGbp: 9.4, prepWaitMin: 4, peakNote: 'Late-night delivery bay #1 surging' },
-    { name: 'KFC', category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 18, avgPayoutGbp: 9.1, prepWaitMin: 4, peakNote: 'High-demand late bucket orders' },
-    { name: 'Wingstop UK', category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 16, avgPayoutGbp: 10.2, prepWaitMin: 5, peakNote: 'Late-night boost active' },
-    { name: 'Franco Manca', category: 'restaurant', busyTier: 'busy', estOrdersPerHr: 11, avgPayoutGbp: 9.6, prepWaitMin: 4, peakNote: 'Late sourdough pizza runs' },
-    { name: 'Asda Express', category: 'grocery', busyTier: 'busy', estOrdersPerHr: 10, avgPayoutGbp: 8.9, prepWaitMin: 3, peakNote: '24h forecourt night snacks' },
-    { name: 'Morrisons Daily', category: 'grocery', busyTier: 'busy', estOrdersPerHr: 9, avgPayoutGbp: 8.4, prepWaitMin: 3, peakNote: 'Late essentials & chilled bags' },
+    { name: "McDonald's", category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 24, avgPayoutGbp: 4.8, prepWaitMin: 4, peakNote: 'Late-night delivery bay #1 surging' },
+    { name: 'KFC', category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 18, avgPayoutGbp: 4.6, prepWaitMin: 4, peakNote: 'High-demand late bucket orders' },
+    { name: 'Wingstop UK', category: 'restaurant', busyTier: 'hot', estOrdersPerHr: 16, avgPayoutGbp: 5.8, prepWaitMin: 5, peakNote: 'Late-night boost active' },
+    { name: 'Franco Manca', category: 'restaurant', busyTier: 'busy', estOrdersPerHr: 11, avgPayoutGbp: 5.3, prepWaitMin: 4, peakNote: 'Late sourdough pizza runs' },
+    { name: 'Asda Express', category: 'grocery', busyTier: 'busy', estOrdersPerHr: 10, avgPayoutGbp: 4.7, prepWaitMin: 3, peakNote: '24h forecourt night snacks' },
+    { name: 'Morrisons Daily', category: 'grocery', busyTier: 'busy', estOrdersPerHr: 9, avgPayoutGbp: 4.4, prepWaitMin: 3, peakNote: 'Late essentials & chilled bags' },
   ],
 };
 
@@ -319,13 +319,13 @@ export function getUKTaxiMeterRates(
   const day = now.getDay();
   const isNightOrWeekend = hour >= 22 || hour < 6 || day === 0 || day === 6;
   const premiumBoost =
-    serviceName === 'UberXL' ? 1.32 : serviceName === 'Comfort' ? 1.15 : 1.0;
+    serviceName === 'UberXL' ? 1.25 : serviceName === 'Comfort' ? 1.12 : 1.0;
 
   return {
     tariffLabel: isNightOrWeekend ? 'Tariff 2 · Night & Weekend' : 'Tariff 1 · Day',
-    flagFall: Number(((isNightOrWeekend ? 4.4 : 3.6) * premiumBoost).toFixed(2)),
-    ratePerMile: Number(((isNightOrWeekend ? 2.85 : 2.35) * premiumBoost).toFixed(2)),
-    waitPerMin: isNightOrWeekend ? 0.5 : 0.4,
+    flagFall: Number(((isNightOrWeekend ? 3.4 : 2.8) * premiumBoost).toFixed(2)),
+    ratePerMile: Number(((isNightOrWeekend ? 2.15 : 1.75) * premiumBoost).toFixed(2)),
+    waitPerMin: isNightOrWeekend ? 0.35 : 0.25,
   };
 }
 

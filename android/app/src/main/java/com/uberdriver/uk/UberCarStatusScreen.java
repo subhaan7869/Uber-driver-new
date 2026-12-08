@@ -4,14 +4,14 @@ import androidx.annotation.NonNull;
 import androidx.car.app.CarContext;
 import androidx.car.app.Screen;
 import androidx.car.app.model.Action;
-import androidx.car.app.model.CarColor;
-import androidx.car.app.model.Pane;
-import androidx.car.app.model.PaneTemplate;
+import androidx.car.app.model.ItemList;
+import androidx.car.app.model.ListTemplate;
 import androidx.car.app.model.Row;
 import androidx.car.app.model.Template;
 
 /**
- * Android Auto driver summary screen (Today's Earnings, Quest/Streak, UK Demand, Go Online toggle).
+ * Android Auto Driver Hub screen: Today's Earnings, Online/Offline, Coffee Break,
+ * Voice Navigation Mute/Unmute, and Nearby Chargers/Fuel.
  */
 public class UberCarStatusScreen extends Screen {
 
@@ -24,48 +24,67 @@ public class UberCarStatusScreen extends Screen {
     public Template onGetTemplate() {
         UberCarAutoBridge.CarAutoState state = UberCarAutoBridge.getState(getCarContext());
 
-        Row earningsRow = new Row.Builder()
-            .setTitle("Today's Earnings · " + state.earningsText)
-            .addText(state.online ? "Online · Finding UK trips in " + state.city : "Offline · " + state.city)
-            .build();
+        ItemList.Builder listBuilder = new ItemList.Builder();
 
-        Row questRow = new Row.Builder()
-            .setTitle(state.questStreakText)
-            .addText(state.demandText)
-            .build();
+        listBuilder.addItem(
+            new Row.Builder()
+                .setTitle("Today's Earnings · " + state.earningsText)
+                .addText(state.questStreakText + " · " + state.demandText)
+                .build()
+        );
 
-        Row driverRow = new Row.Builder()
-            .setTitle(state.driverName)
-            .addText("Uber Driver UK · Android Auto")
-            .build();
+        listBuilder.addItem(
+            new Row.Builder()
+                .setTitle(state.online ? "Go Offline" : "Go Online")
+                .addText(state.online ? "Online in " + state.city + " · Tap to finish shift" : "Offline · Tap to start receiving trips")
+                .setOnClickListener(() -> {
+                    UberCarAutoBridge.dispatchAction(getCarContext(), "toggle_online", null, null);
+                    getScreenManager().pop();
+                })
+                .build()
+        );
 
-        Action toggleAction = new Action.Builder()
-            .setTitle(state.online ? "Go Offline" : "Go Online")
-            .setBackgroundColor(state.online
-                ? CarColor.createCustom(0xFFDC2626, 0xFFDC2626)
-                : CarColor.createCustom(0xFF276EF1, 0xFF276EF1))
-            .setOnClickListener(() -> {
-                UberCarAutoBridge.dispatchAction(getCarContext(), "toggle_online", null, null);
-                getScreenManager().pop();
-            })
-            .build();
+        if (state.online) {
+            listBuilder.addItem(
+                new Row.Builder()
+                    .setTitle(state.isOnBreak ? "Resume Requests (End Break)" : "Take Coffee Break (20 min)")
+                    .addText(state.isOnBreak ? "Break active · Airport queue preserved" : "Pause incoming pings without going offline")
+                    .setOnClickListener(() -> {
+                        UberCarAutoBridge.dispatchAction(getCarContext(), "coffee_break", null, null);
+                        getScreenManager().pop();
+                    })
+                    .build()
+            );
+        }
 
-        Action backAction = new Action.Builder()
-            .setTitle("Back to Map")
-            .setOnClickListener(() -> getScreenManager().pop())
-            .build();
+        listBuilder.addItem(
+            new Row.Builder()
+                .setTitle(state.isEV
+                    ? ("Nearby Rapid Chargers (" + state.batteryPct + "% EV)")
+                    : ("Nearby Petrol Stations (" + state.batteryPct + "% Fuel)"))
+                .addText("View closest UK stations & route directly")
+                .setBrowsable(true)
+                .setOnClickListener(() ->
+                    getScreenManager().push(new UberCarChargersScreen(getCarContext()))
+                )
+                .build()
+        );
 
-        Pane pane = new Pane.Builder()
-            .addRow(earningsRow)
-            .addRow(questRow)
-            .addRow(driverRow)
-            .addAction(toggleAction)
-            .addAction(backAction)
-            .build();
+        listBuilder.addItem(
+            new Row.Builder()
+                .setTitle(state.voiceNavEnabled ? "Car Voice Guidance: ON" : "Car Voice Guidance: MUTED")
+                .addText("Tap to " + (state.voiceNavEnabled ? "mute" : "unmute") + " spoken turns & chimes")
+                .setOnClickListener(() -> {
+                    UberCarAutoBridge.dispatchAction(getCarContext(), "toggle_voice_nav", null, null);
+                    invalidate();
+                })
+                .build()
+        );
 
-        return new PaneTemplate.Builder(pane)
+        return new ListTemplate.Builder()
+            .setSingleList(listBuilder.build())
             .setHeaderAction(Action.BACK)
-            .setTitle("Driver Status & Earnings")
+            .setTitle(state.driverName + " · Driver Hub")
             .build();
     }
 }

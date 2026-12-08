@@ -202,8 +202,10 @@ import {
   detectUKZoneSurcharge,
   getBusyEatsRestaurantsNear,
   getNearbyAirportQueuePin,
+  getNearbyUKChargers,
   getStickySurgeAtCoords,
   getUKDemandContext,
+  getUKFuelStations,
 } from './utils/ukRealism';
 import {
   buildFallbackUKRoute,
@@ -371,6 +373,11 @@ export default function App() {
   const [routeWpIdx, setRouteWpIdx] = useState<number>(0);
   const [currentStepIdx, setCurrentStepIdx] = useState<number>(0);
   const [tripWaitFee, setTripWaitFee] = useState<number>(0);
+  const [liveMeterFare, setLiveMeterFare] = useState<number | undefined>(undefined);
+  const [externalDriverMessage, setExternalDriverMessage] = useState<{
+    id: number;
+    text: string;
+  } | null>(null);
   const [stopVisited, setStopVisited] = useState<boolean>(false);
   const [queuedOffer, setQueuedOffer] = useState<TripOffer | null>(
     () => savedSession?.queuedOffer ?? null
@@ -1389,13 +1396,60 @@ export default function App() {
   } | null>(null);
 
   const toggleOnlineRef = useRef<() => void>(() => {});
+  const toggleBreakRef = useRef<() => void>(() => {});
 
   const handleNativeOverlayAction = useCallback((result: NativeBubbleActionResult | null) => {
     if (!result) return;
-    const { action, offer } = result;
+    const { action, offer, extra } = result;
     if (action === 'toggle_online') {
       setActiveTab('home');
       toggleOnlineRef.current();
+      return;
+    }
+    if (action === 'coffee_break') {
+      toggleBreakRef.current();
+      return;
+    }
+    if (action === 'toggle_voice_nav') {
+      setPreferences((prev) => {
+        const nextVoice = !prev.voiceNavigation;
+        showToast(nextVoice ? 'Car voice nav unmuted' : 'Car voice nav muted');
+        return { ...prev, voiceNavigation: nextVoice };
+      });
+      return;
+    }
+    if (action === 'quick_msg_arrived') {
+      setExternalDriverMessage({ id: Date.now(), text: "I've arrived outside with hazards on" });
+      showToast('Sent to rider: Arrived outside');
+      return;
+    }
+    if (action === 'quick_msg_traffic') {
+      setExternalDriverMessage({ id: Date.now(), text: 'Stuck in traffic, about 2 mins away' });
+      showToast('Sent to rider: 2 mins away');
+      return;
+    }
+    if (action === 'quick_msg_bay') {
+      setExternalDriverMessage({ id: Date.now(), text: 'Waiting at the pickup pin / bay' });
+      showToast('Sent to rider: Waiting at bay');
+      return;
+    }
+    if (action === 'navigate_charger' && extra) {
+      try {
+        const parsed = JSON.parse(extra) as { title?: string; x?: number; y?: number };
+        if (parsed.title && typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+          setDestination({
+            active: true,
+            destinationName: parsed.title,
+            destinationAddress: 'Android Auto · Rapid Charge / Fuel',
+            routeType: 'faster',
+            arriveBy: 'Direct Stop',
+            coords: { x: parsed.x, y: parsed.y },
+          });
+          showToast(`Android Auto routing toward ${parsed.title}`);
+        }
+      } catch {
+        // Ignore malformed charger payload
+      }
       return;
     }
     if (action === 'open_earnings') {
@@ -1447,7 +1501,7 @@ export default function App() {
     if (!pendingOfferRef.current) {
       setPendingOffer(offer);
     }
-  }, []);
+  }, [showToast]);
 
   useEffect(() => {
     if (!isNativeAndroidApk()) return;
@@ -2365,6 +2419,8 @@ export default function App() {
       : `Dropoff · ${activeTrip.dropoffAddress}`;
 
     const speedLimitMph = activeTrip.isIntercity && !isPickup ? 70 : currentStep?.speedLimitMph ?? 30;
+    const exitMatch = maneuverTitle.match(/(\d+)(?:st|nd|rd|th)?\s+exit|exit\s+(\d+)/i);
+    const roundaboutExit = exitMatch ? Number(exitMatch[1] || exitMatch[2]) || 1 : 1;
 
     return {
       isPickup,
@@ -2384,6 +2440,10 @@ export default function App() {
       maneuverSubtitle,
       speedLimitMph,
       lanes: isArriving ? undefined : currentStep?.lanes,
+      hasNextStep: Boolean(!isArriving && nextStep),
+      nextManeuverKind: nextStep?.maneuver ?? 'straight',
+      nextManeuverTitle: nextStep?.instruction ?? '',
+      roundaboutExit,
     };
   }, [
     activeTrip,
@@ -2773,6 +2833,7 @@ export default function App() {
       showToast('Coffee Break active (20:00) · Online timer & Airport FIFO preserved');
     }
   }, [onlineStatus, isOnBreak, showToast]);
+  toggleBreakRef.current = handleToggleBreak;
 
   const handleAcceptOffer = useCallback(
     (offer: TripOffer) => {
@@ -3657,6 +3718,82 @@ export default function App() {
       z.label,
     ]);
 
+    const offerPoly = offerTripRoute?.polyline ?? [];
+    let offerRoutePoints: Array<[number, number]> = [];
+    if (pendingOffer) {
+      if (offerPoly.length > 0) {
+        const stride = Math.max(1, Math.floor(offerPoly.length / 36));
+        offerRoutePoints = offerPoly
+          .filter((_, idx) => idx % stride === 0 || idx === offerPoly.length - 1)
+          .map((pt) => [Number(pt.x.toFixed(2)), Number(pt.y.toFixed(2))]);
+      } else {
+        offerRoutePoints = [
+          [Number(driverPos.x.toFixed(2)), Number(driverPos.y.toFixed(2))],
+          [Number(pendingOffer.pickupCoords.x.toFixed(2)), Number(pendingOffer.pickupCoords.y.toFixed(2))],
+          [Number(pendingOffer.dropoffCoords.x.toFixed(2)), Number(pendingOffer.dropoffCoords.y.toFixed(2))],
+        ];
+      }
+    }
+
+    const speedCameras: Array<[number, number, string]> = preferences.speedCameraWarnings
+      ? UK_SPEED_CAMERAS.filter(
+          (cam) => Math.hypot(cam.coords.x - driverPos.x, cam.coords.y - driverPos.y) <= 18
+        )
+          .slice(0, 6)
+          .map((cam) => [
+            Number(cam.coords.x.toFixed(2)),
+            Number(cam.coords.y.toFixed(2)),
+            `${cam.limitMph}`,
+          ])
+      : [];
+
+    const localBusyRestaurants = preferences.deliveries
+      ? getBusyEatsRestaurantsNear(driverPos, demandContext.activeSlotId, cityLabel)
+      : [];
+    const busyRestaurantPoints: Array<[number, number, string]> = localBusyRestaurants.map((r) => [
+      Number(r.coords.x.toFixed(2)),
+      Number(r.coords.y.toFixed(2)),
+      r.name,
+    ]);
+
+    const isEVDriver = Boolean(activeAccount?.isEV);
+    const batteryLevel = activeAccount?.batteryPct ?? 84;
+    const nearbyChargers = isEVDriver
+      ? getNearbyUKChargers(driverPos, batteryLevel).map((c, idx) => {
+          const ang = (idx * 1.4 + 0.5);
+          return {
+            id: c.id,
+            title: `${c.network} · ${c.powerKw}kW`,
+            subtitle: `${c.distanceMiles} mi · ~£${c.estCostGbp.toFixed(2)} (${c.estMinutes}m)`,
+            x: Number((driverPos.x + Math.cos(ang) * (c.distanceMiles * 1.2)).toFixed(2)),
+            y: Number((driverPos.y + Math.sin(ang) * (c.distanceMiles * 1.2)).toFixed(2)),
+          };
+        })
+      : getUKFuelStations(driverPos, batteryLevel).map((f, idx) => {
+          const ang = (idx * 1.4 + 0.5);
+          return {
+            id: f.id,
+            title: `${f.brand} · ${f.fuelGrade}`,
+            subtitle: `${f.distanceMiles} mi · £${f.pricePerLitre.toFixed(2)}/L`,
+            x: Number((driverPos.x + Math.cos(ang) * (f.distanceMiles * 1.2)).toFixed(2)),
+            y: Number((driverPos.y + Math.sin(ang) * (f.distanceMiles * 1.2)).toFixed(2)),
+          };
+        });
+
+    const totalOfferMiles = pendingOffer
+      ? Math.max(0.4, pendingOffer.pickupMiles + pendingOffer.tripMiles)
+      : 1;
+    const offerPayPerMileText = pendingOffer
+      ? `£${(pendingOffer.fare / totalOfferMiles).toFixed(2)}/mi`
+      : '';
+
+    const activeEffectiveMeter =
+      activeTrip?.isMeteredFare && liveMeterFare !== undefined
+        ? `£${liveMeterFare.toFixed(2)}`
+        : activeTrip
+        ? `£${activeTrip.fare.toFixed(2)}`
+        : '£0.00';
+
     void syncAndroidAutoState({
       online: onlineStatus === 'online',
       city: cityLabel,
@@ -3686,7 +3823,7 @@ export default function App() {
       activeTripId: activeTrip?.id ?? '',
       activeServiceName: activeTrip?.serviceName ?? 'UberX',
       activeRiderName: activeTrip?.riderName ?? 'Rider',
-      activeFareText: activeTrip ? `£${activeTrip.fare.toFixed(2)}` : '£0.00',
+      activeFareText: activeEffectiveMeter,
       activePickupAddress: activeTrip?.pickupAddress ?? '',
       activeStopAddress: activeTrip?.stopAddress ?? '',
       activeDropoffAddress: activeTrip?.dropoffAddress ?? '',
@@ -3710,6 +3847,35 @@ export default function App() {
       dropoffX: activeTrip?.dropoffCoords.x ?? 0,
       dropoffY: activeTrip?.dropoffCoords.y ?? 0,
       hasStopCoords: Boolean(activeTrip?.stopCoords),
+      isOnBreak,
+      voiceNavEnabled: preferences.voiceNavigation,
+      isEV: isEVDriver,
+      batteryPct: batteryLevel,
+      liveSpeedMph: liveSpeedMph ?? simSpeedMph,
+      liveMeterFareText: activeTrip?.isMeteredFare ? activeEffectiveMeter : '',
+      isCashJob: Boolean(activeTrip?.paymentMethod === 'cash' || activeTrip?.isMeteredFare),
+      isDelivery: activeTrip?.serviceName === 'Uber Eats',
+      offerMerchantName: pendingOffer?.merchantName ?? '',
+      offerItemCount: pendingOffer?.eatsItems?.length ?? 0,
+      offerPayPerMileText,
+      offerIsCash: Boolean(pendingOffer?.paymentMethod === 'cash' || pendingOffer?.isMeteredFare),
+      offerPickupX: pendingOffer?.pickupCoords.x ?? 0,
+      offerPickupY: pendingOffer?.pickupCoords.y ?? 0,
+      offerDropoffX: pendingOffer?.dropoffCoords.x ?? 0,
+      offerDropoffY: pendingOffer?.dropoffCoords.y ?? 0,
+      offerRoutePoints,
+      hasNextStep: liveNav?.hasNextStep ?? false,
+      nextManeuverKind: liveNav?.nextManeuverKind ?? 'straight',
+      nextManeuverTitle: liveNav?.nextManeuverTitle ?? '',
+      roundaboutExit: liveNav?.roundaboutExit ?? 1,
+      lanes: liveNav?.lanes ?? [],
+      speedCameras,
+      nearbyCameraLabel: nearbySpeedCamera?.label ?? '',
+      busyRestaurants: busyRestaurantPoints,
+      trafficAlertText: trafficAlert ? `+${trafficAlert.delayMin}m Traffic Delay` : '',
+      nearbyChargers,
+      destinationActive: destination.active,
+      destinationLabel: destination.destinationName,
     });
   }, [
     onlineStatus,
@@ -3717,6 +3883,8 @@ export default function App() {
     driverHeading,
     activeAccount?.city,
     activeAccount?.name,
+    activeAccount?.isEV,
+    activeAccount?.batteryPct,
     privacyHidden,
     todayEarnings,
     ledger.questCompletedCount,
@@ -3725,10 +3893,23 @@ export default function App() {
     weatherCondition,
     tripStage,
     pendingOffer,
+    offerTripRoute,
     activeTrip,
     stopVisited,
     liveNav,
     activeRoute,
+    isOnBreak,
+    preferences.voiceNavigation,
+    preferences.speedCameraWarnings,
+    preferences.deliveries,
+    demandContext.activeSlotId,
+    liveSpeedMph,
+    simSpeedMph,
+    liveMeterFare,
+    nearbySpeedCamera,
+    trafficAlert,
+    destination.active,
+    destination.destinationName,
   ]);
 
   const handleSubmitRating = (_stars: number, tags: string[] = []) => {
@@ -5929,6 +6110,8 @@ export default function App() {
                     completedAt: 'Just now',
                   });
                 }}
+                externalDriverMessage={externalDriverMessage}
+                onLiveMeterFareChange={setLiveMeterFare}
               />
             </div>
           )}

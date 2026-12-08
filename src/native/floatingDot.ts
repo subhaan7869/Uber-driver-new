@@ -14,6 +14,12 @@ export type BubbleActionType =
   | 'decline'
   | 'open'
   | 'toggle_online'
+  | 'coffee_break'
+  | 'toggle_voice_nav'
+  | 'quick_msg_arrived'
+  | 'quick_msg_traffic'
+  | 'quick_msg_bay'
+  | 'navigate_charger'
   | 'open_earnings'
   | 'trip_arrive_pickup'
   | 'trip_start'
@@ -26,12 +32,14 @@ export interface BubbleTappedEvent {
   action?: BubbleActionType;
   offerId?: string;
   offerJson?: string;
+  extra?: string;
   tappedAt?: number;
 }
 
 export interface NativeBubbleActionResult {
   action: BubbleActionType;
   offer: TripOffer | null;
+  extra?: string;
 }
 
 interface UberFloatingBubbleNativePlugin {
@@ -297,6 +305,35 @@ export interface AndroidAutoStatePayload {
   dropoffX?: number;
   dropoffY?: number;
   hasStopCoords?: boolean;
+  isOnBreak?: boolean;
+  voiceNavEnabled?: boolean;
+  isEV?: boolean;
+  batteryPct?: number;
+  liveSpeedMph?: number;
+  liveMeterFareText?: string;
+  isCashJob?: boolean;
+  isDelivery?: boolean;
+  offerMerchantName?: string;
+  offerItemCount?: number;
+  offerPayPerMileText?: string;
+  offerIsCash?: boolean;
+  offerPickupX?: number;
+  offerPickupY?: number;
+  offerDropoffX?: number;
+  offerDropoffY?: number;
+  offerRoutePoints?: Array<[number, number]>;
+  hasNextStep?: boolean;
+  nextManeuverKind?: string;
+  nextManeuverTitle?: string;
+  roundaboutExit?: number;
+  lanes?: Array<{ direction: string; recommended: boolean }>;
+  speedCameras?: Array<[number, number, string]>;
+  nearbyCameraLabel?: string;
+  busyRestaurants?: Array<[number, number, string]>;
+  trafficAlertText?: string;
+  nearbyChargers?: Array<{ id: string; title: string; subtitle: string; x: number; y: number }>;
+  destinationActive?: boolean;
+  destinationLabel?: string;
 }
 
 export async function syncAndroidAutoState(
@@ -395,6 +432,7 @@ export async function consumePendingNativeLaunchOffer(): Promise<NativeBubbleAct
       return {
         action: res?.action ?? 'open',
         offer: parsed,
+        extra: (res as { extra?: string })?.extra,
       };
     }
   } catch {
@@ -423,6 +461,7 @@ export function listenToNativeBubbleTap(
     onAction({
       action: event?.action ?? 'open',
       offer: parsed,
+      extra: event?.extra,
     });
   }).then((h) => {
     if (cancelled) {

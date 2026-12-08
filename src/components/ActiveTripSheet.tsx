@@ -87,6 +87,8 @@ interface ActiveTripSheetProps {
   onOpenPreferences: () => void;
   onShareCompletedReceipt?: () => void;
   onExpandedChange?: (expanded: boolean) => void;
+  externalDriverMessage?: { id: number; text: string } | null;
+  onLiveMeterFareChange?: (fare: number | undefined) => void;
 }
 
 const RIDER_TAGS = ['Friendly', 'Ready at pickup', 'Great tipper', 'Late at curb', 'Left item'];
@@ -144,6 +146,8 @@ export const ActiveTripSheet: React.FC<ActiveTripSheetProps> = ({
   onOpenPreferences,
   onShareCompletedReceipt,
   onExpandedChange,
+  externalDriverMessage = null,
+  onLiveMeterFareChange,
 }) => {
   const [waitSecondsLeft, setWaitSecondsLeft] = useState(120); // 2:00 UK free wait
   const [paidWaitSeconds, setPaidWaitSeconds] = useState(0);
@@ -223,6 +227,20 @@ export const ActiveTripSheet: React.FC<ActiveTripSheetProps> = ({
     const isPullUpStage = stage === 'pickup' || stage === 'enroute';
     onExpandedChange?.(isPullUpStage ? sheetExpanded : stage !== 'idle');
   }, [stage, sheetExpanded, onExpandedChange]);
+
+  useEffect(() => {
+    onLiveMeterFareChange?.(trip.isMeteredFare ? liveMeterFare : undefined);
+  }, [trip.isMeteredFare, liveMeterFare, onLiveMeterFareChange]);
+
+  const lastExternalMsgIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!externalDriverMessage || lastExternalMsgIdRef.current === externalDriverMessage.id) {
+      return;
+    }
+    lastExternalMsgIdRef.current = externalDriverMessage.id;
+    sendMessage(externalDriverMessage.text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalDriverMessage]);
 
   useEffect(() => {
     if (showRiderContact) {

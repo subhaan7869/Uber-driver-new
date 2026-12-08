@@ -1,5 +1,13 @@
 package com.uberdriver.uk;
 
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.os.Handler;
+import android.os.Looper;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.car.app.AppManager;
@@ -14,6 +22,8 @@ import androidx.car.app.model.Template;
 import androidx.car.app.navigation.NavigationManager;
 import androidx.car.app.navigation.NavigationManagerCallback;
 import androidx.car.app.navigation.model.Destination;
+import androidx.car.app.navigation.model.Lane;
+import androidx.car.app.navigation.model.LaneDirection;
 import androidx.car.app.navigation.model.Maneuver;
 import androidx.car.app.navigation.model.MessageInfo;
 import androidx.car.app.navigation.model.NavigationTemplate;
@@ -25,16 +35,43 @@ import androidx.core.graphics.drawable.IconCompat;
 import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.Locale;
 import java.util.TimeZone;
 
 /**
- * Primary Android Auto NavigationTemplate screen synced live with Uber Driver UK.
+ * Primary Android Auto NavigationTemplate screen synced live with Uber Driver UK:
+ * - Shows live dark-mode map & Pickup->Dropoff preview during incoming offers
+ * - Shows UK Lane Guidance, "Then..." Next Turn preview, and real roundabout exit numbers during trips
+ * - Provides quick map controls for Chargers/Fuel and Car Voice Nav
  */
 public class UberCarMainScreen extends Screen implements DefaultLifecycleObserver {
 
     private final UberCarMapRenderer mapRenderer = new UberCarMapRenderer();
-    private NavigationManager navigationManager;
+    private final NavigationManager navigationManager;
+    private final Handler offerTickerHandler = new Handler(Looper.getMainLooper());
     private boolean navigationActive = false;
+    private String lastOfferTickId = "";
+
+    private final Runnable offerCountdownRunnable = new Runnable() {
+        @Override
+        public void run() {
+            UberCarAutoBridge.CarAutoState state = UberCarAutoBridge.getState(getCarContext());
+            if (!state.hasOffer || !"idle".equals(state.tripStage)) {
+                lastOfferTickId = "";
+                return;
+            }
+            if (state.offerExpiresAtMs > 0L && System.currentTimeMillis() >= state.offerExpiresAtMs) {
+                UberCarAutoBridge.dispatchAction(getCarContext(), "decline", state.offerId, state.offerJson);
+                lastOfferTickId = "";
+                return;
+            }
+            invalidate();
+            offerTickerHandler.postDelayed(this, 1000L);
+        }
+    };
 
     public UberCarMainScreen(@NonNull CarContext carContext) {
         super(carContext);
@@ -58,11 +95,33 @@ public class UberCarMainScreen extends Screen implements DefaultLifecycleObserve
     public void onResume(@NonNull LifecycleOwner owner) {
         UberCarAutoBridge.CarAutoState state = UberCarAutoBridge.getState(getCarContext());
         mapRenderer.updateState(state);
+        syncOfferTicker(state);
+    }
+
+    @Override
+    public void onStop(@NonNull LifecycleOwner owner) {
+        offerTickerHandler.removeCallbacks(offerCountdownRunnable);
+        lastOfferTickId = "";
     }
 
     public void onBridgeStateUpdated(UberCarAutoBridge.CarAutoState state) {
         mapRenderer.updateState(state);
+        syncOfferTicker(state);
         invalidate();
+    }
+
+    private void syncOfferTicker(UberCarAutoBridge.CarAutoState state) {
+        boolean offerLive = state != null && state.hasOffer && "idle".equals(state.tripStage);
+        if (offerLive) {
+            if (!state.offerId.equals(lastOfferTickId)) {
+                lastOfferTickId = state.offerId;
+                offerTickerHandler.removeCallbacks(offerCountdownRunnable);
+                offerTickerHandler.postDelayed(offerCountdownRunnable, 1000L);
+            }
+        } else if (!lastOfferTickId.isEmpty()) {
+            lastOfferTickId = "";
+            offerTickerHandler.removeCallbacks(offerCountdownRunnable);
+        }
     }
 
     @Nullable
@@ -114,10 +173,33 @@ public class UberCarMainScreen extends Screen implements DefaultLifecycleObserve
         boolean isActiveTrip = state.tripStage != null
             && !"idle".equals(state.tripStage)
             && !"completed".equals(state.tripStage);
+        boolean isOfferPreview = !isActiveTrip
+            && state.hasOffer
+            && state.offerId != null
+            && !state.offerId.isEmpty();
 
         // 1. Top-right ActionStrip (max 2 text buttons)
         ActionStrip.Builder actionStripBuilder = new ActionStrip.Builder();
-        if (isActiveTrip) {
+        if (isOfferPreview) {
+            final String offerId = state.offerId;
+            final String offerJson = state.offerJson;
+            actionStripBuilder.addAction(
+                new Action.Builder()
+                    .setTitle("Accept " + state.offerFareText)
+                    .setOnClickListener(() ->
+                        UberCarAutoBridge.dispatchAction(getCarContext(), "accept", offerId, offerJson)
+                    )
+                    .build()
+            );
+            actionStripBuilder.addAction(
+                new Action.Builder()
+                    .setTitle("Decline")
+                    .setOnClickListener(() ->
+                        UberCarAutoBridge.dispatchAction(getCarContext(), "decline", offerId, offerJson)
+                    )
+                    .build()
+            );
+        } else if (isActiveTrip) {
             String primaryLabel = resolvePrimaryTripButtonTitle(state);
             String primaryAction = resolvePrimaryTripAction(state);
             if (primaryLabel != null && primaryAction != null) {
@@ -139,11 +221,15 @@ public class UberCarMainScreen extends Screen implements DefaultLifecycleObserve
                     .build()
             );
         } else {
+            String primaryIdleTitle = state.online
+                ? (state.isOnBreak ? "Resume" : "Break")
+                : "Go Online";
+            String primaryIdleAction = state.online ? "coffee_break" : "toggle_online";
             actionStripBuilder.addAction(
                 new Action.Builder()
-                    .setTitle(state.online ? "Go Offline" : "Go Online")
+                    .setTitle(primaryIdleTitle)
                     .setOnClickListener(() ->
-                        UberCarAutoBridge.dispatchAction(getCarContext(), "toggle_online", null, null)
+                        UberCarAutoBridge.dispatchAction(getCarContext(), primaryIdleAction, null, null)
                     )
                     .build()
             );
@@ -160,9 +246,18 @@ public class UberCarMainScreen extends Screen implements DefaultLifecycleObserve
             );
         }
 
-        // 2. Map ActionStrip (Pan + Recenter)
+        // 2. Map ActionStrip (Pan + Recenter + Chargers/Fuel + Voice Nav Toggle)
         CarIcon recenterIcon = new CarIcon.Builder(
             IconCompat.createWithResource(getCarContext(), R.drawable.ic_aa_recenter)
+        ).build();
+        CarIcon chargerIcon = new CarIcon.Builder(
+            IconCompat.createWithResource(getCarContext(), R.drawable.ic_aa_charger)
+        ).build();
+        CarIcon voiceIcon = new CarIcon.Builder(
+            IconCompat.createWithResource(
+                getCarContext(),
+                state.voiceNavEnabled ? R.drawable.ic_aa_volume_on : R.drawable.ic_aa_volume_off
+            )
         ).build();
 
         ActionStrip mapActionStrip = new ActionStrip.Builder()
@@ -173,6 +268,22 @@ public class UberCarMainScreen extends Screen implements DefaultLifecycleObserve
                     .setOnClickListener(mapRenderer::recenter)
                     .build()
             )
+            .addAction(
+                new Action.Builder()
+                    .setIcon(chargerIcon)
+                    .setOnClickListener(() ->
+                        getScreenManager().push(new UberCarChargersScreen(getCarContext()))
+                    )
+                    .build()
+            )
+            .addAction(
+                new Action.Builder()
+                    .setIcon(voiceIcon)
+                    .setOnClickListener(() ->
+                        UberCarAutoBridge.dispatchAction(getCarContext(), "toggle_voice_nav", null, null)
+                    )
+                    .build()
+            )
             .build();
 
         NavigationTemplate.Builder templateBuilder = new NavigationTemplate.Builder()
@@ -180,22 +291,72 @@ public class UberCarMainScreen extends Screen implements DefaultLifecycleObserve
             .setMapActionStrip(mapActionStrip)
             .setPanModeListener(mapRenderer::setPanMode);
 
-        // 3. NavigationInfo (Turn-by-turn RoutingInfo during trip OR MessageInfo when idle)
+        // 3. NavigationInfo (Turn-by-turn + Next Step + Lanes, Offer Card over live map, or Idle status)
         if (isActiveTrip) {
             syncNavigationManager(true, state);
 
-            Step currentStep = buildCurrentStep(state);
+            Step currentStep = buildCurrentStep(state, true);
             Distance stepDistance = toCarDistance(state.milesToTurn);
 
-            RoutingInfo routingInfo = new RoutingInfo.Builder()
+            RoutingInfo.Builder routingBuilder = new RoutingInfo.Builder()
                 .setCurrentStep(currentStep, stepDistance)
-                .setLoading(false)
-                .build();
+                .setLoading(false);
+
+            Step nextStep = buildNextStep(state);
+            if (nextStep != null) {
+                routingBuilder.setNextStep(nextStep);
+            }
 
             TravelEstimate destEstimate = buildDestinationEstimate(state);
 
-            templateBuilder.setNavigationInfo(routingInfo);
+            templateBuilder.setNavigationInfo(routingBuilder.build());
             templateBuilder.setDestinationTravelEstimate(destEstimate);
+        } else if (isOfferPreview) {
+            syncNavigationManager(false, state);
+
+            long secLeft = state.offerExpiresAtMs > 0L
+                ? Math.max(0L, (state.offerExpiresAtMs - System.currentTimeMillis() + 999L) / 1000L)
+                : 15L;
+
+            String badgeParts = "";
+            if (state.offerPayPerMileText != null && !state.offerPayPerMileText.isEmpty()) {
+                badgeParts += " (" + state.offerPayPerMileText + ")";
+            }
+            if (state.offerIsCash) {
+                badgeParts += " · CASH";
+            }
+            if (state.offerMerchantName != null && !state.offerMerchantName.isEmpty()) {
+                badgeParts += " · " + state.offerMerchantName;
+            }
+            String title = state.offerServiceName + " · " + state.offerFareText + badgeParts;
+
+            String pickupShort = (state.offerPickupAddress != null && !state.offerPickupAddress.isEmpty())
+                ? state.offerPickupAddress
+                : state.city;
+            String dropoffShort = (state.offerDropoffAddress != null && !state.offerDropoffAddress.isEmpty())
+                ? state.offerDropoffAddress
+                : state.city;
+            String body = String.format(
+                Locale.UK,
+                "Pickup %dm (%.1f mi) %s · Trip %dm (%.1f mi) → %s · %ds",
+                state.offerPickupMin,
+                state.offerPickupMiles,
+                pickupShort,
+                state.offerTripMin,
+                state.offerTripMiles,
+                dropoffShort,
+                secLeft
+            );
+
+            CarIcon carIcon = new CarIcon.Builder(
+                IconCompat.createWithResource(getCarContext(), R.drawable.ic_aa_car)
+            ).build();
+
+            MessageInfo offerInfo = new MessageInfo.Builder(title)
+                .setText(body)
+                .setImage(carIcon)
+                .build();
+            templateBuilder.setNavigationInfo(offerInfo);
         } else {
             syncNavigationManager(false, state);
 
@@ -203,12 +364,21 @@ public class UberCarMainScreen extends Screen implements DefaultLifecycleObserve
                 IconCompat.createWithResource(getCarContext(), R.drawable.ic_aa_car)
             ).build();
 
-            String msgTitle = state.online
+            String msgTitle = state.isOnBreak
+                ? ("Coffee Break · " + state.city)
+                : state.online
                 ? ("Finding UK trips · " + state.city)
                 : ("Uber Driver UK · Offline");
-            String msgBody = state.online
-                ? (state.demandText + " · " + state.questStreakText)
-                : (state.city + " · Tap Go Online to start driving");
+            String msgBody;
+            if (state.destinationActive && state.destinationLabel != null && !state.destinationLabel.isEmpty()) {
+                msgBody = "Routing → " + state.destinationLabel + " · " + state.demandText;
+            } else if (state.isOnBreak) {
+                msgBody = "New requests paused · Tap Resume when ready";
+            } else if (state.online) {
+                msgBody = state.demandText + " · " + state.questStreakText;
+            } else {
+                msgBody = state.city + " · Tap Go Online to start driving";
+            }
 
             MessageInfo messageInfo = new MessageInfo.Builder(msgTitle)
                 .setText(msgBody)
@@ -221,7 +391,7 @@ public class UberCarMainScreen extends Screen implements DefaultLifecycleObserve
         return templateBuilder.build();
     }
 
-    private Step buildCurrentStep(UberCarAutoBridge.CarAutoState state) {
+    private Step buildCurrentStep(UberCarAutoBridge.CarAutoState state, boolean includeLanes) {
         int maneuverType = mapManeuverType(state.maneuverKind, state.tripStage);
         int iconRes = mapManeuverIconRes(state.maneuverKind, state.tripStage);
         CarIcon maneuverIcon = new CarIcon.Builder(
@@ -231,9 +401,8 @@ public class UberCarMainScreen extends Screen implements DefaultLifecycleObserve
         Maneuver.Builder maneuverBuilder = new Maneuver.Builder(maneuverType)
             .setIcon(maneuverIcon);
         if (maneuverType == Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CW) {
-            maneuverBuilder.setRoundaboutExitNumber(1);
+            maneuverBuilder.setRoundaboutExitNumber(Math.max(1, Math.min(6, state.roundaboutExit)));
         }
-        Maneuver maneuver = maneuverBuilder.build();
 
         String title = (state.maneuverTitle != null && !state.maneuverTitle.isEmpty())
             ? state.maneuverTitle
@@ -241,9 +410,110 @@ public class UberCarMainScreen extends Screen implements DefaultLifecycleObserve
                 ? ("Pickup · " + state.activeRiderName)
                 : ("Dropoff · " + state.activeDropoffAddress));
 
-        return new Step.Builder(title)
-            .setManeuver(maneuver)
+        Step.Builder stepBuilder = new Step.Builder(title)
+            .setManeuver(maneuverBuilder.build());
+
+        if (includeLanes && state.lanesJson != null && !"[]".equals(state.lanesJson)) {
+            try {
+                JSONArray lanesArr = new JSONArray(state.lanesJson);
+                if (lanesArr.length() > 0) {
+                    int addedCount = 0;
+                    for (int i = 0; i < lanesArr.length() && i < 4; i++) {
+                        JSONObject l = lanesArr.optJSONObject(i);
+                        if (l == null) continue;
+                        String dir = l.optString("direction", "straight");
+                        boolean rec = l.optBoolean("recommended", false);
+                        int shape = "left".equals(dir)
+                            ? LaneDirection.SHAPE_NORMAL_LEFT
+                            : ("right".equals(dir) ? LaneDirection.SHAPE_NORMAL_RIGHT : LaneDirection.SHAPE_STRAIGHT);
+                        stepBuilder.addLane(
+                            new Lane.Builder()
+                                .addDirection(LaneDirection.create(shape, rec))
+                                .build()
+                        );
+                        addedCount++;
+                    }
+                    if (addedCount > 0) {
+                        Bitmap lanesBmp = buildLanesBitmap(lanesArr);
+                        if (lanesBmp != null) {
+                            stepBuilder.setLanesImage(
+                                new CarIcon.Builder(IconCompat.createWithBitmap(lanesBmp)).build()
+                            );
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+
+        return stepBuilder.build();
+    }
+
+    @Nullable
+    private Step buildNextStep(UberCarAutoBridge.CarAutoState state) {
+        if (!state.hasNextStep || state.nextManeuverTitle == null || state.nextManeuverTitle.isEmpty()) {
+            return null;
+        }
+        int maneuverType = mapManeuverType(state.nextManeuverKind, "enroute");
+        int iconRes = mapManeuverIconRes(state.nextManeuverKind, "enroute");
+        CarIcon maneuverIcon = new CarIcon.Builder(
+            IconCompat.createWithResource(getCarContext(), iconRes)
+        ).build();
+
+        Maneuver.Builder mb = new Maneuver.Builder(maneuverType).setIcon(maneuverIcon);
+        if (maneuverType == Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CW) {
+            mb.setRoundaboutExitNumber(1);
+        }
+        return new Step.Builder(state.nextManeuverTitle)
+            .setManeuver(mb.build())
             .build();
+    }
+
+    @Nullable
+    private Bitmap buildLanesBitmap(JSONArray lanesArr) {
+        try {
+            int count = Math.min(4, lanesArr.length());
+            if (count <= 0) return null;
+            int cellW = 44;
+            int w = count * cellW;
+            int h = 44;
+            Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(4.5f);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+
+            for (int i = 0; i < count; i++) {
+                JSONObject l = lanesArr.optJSONObject(i);
+                String dir = l != null ? l.optString("direction", "straight") : "straight";
+                boolean rec = l != null && l.optBoolean("recommended", false);
+                p.setColor(rec ? Color.WHITE : Color.argb(120, 200, 205, 215));
+                float cx = i * cellW + cellW / 2f;
+                Path path = new Path();
+                path.moveTo(cx, 36f);
+                path.lineTo(cx, 16f);
+                if ("left".equals(dir)) {
+                    path.lineTo(cx - 10f, 10f);
+                    c.drawPath(path, p);
+                    c.drawLine(cx - 10f, 10f, cx - 2f, 10f, p);
+                    c.drawLine(cx - 10f, 10f, cx - 10f, 18f, p);
+                } else if ("right".equals(dir)) {
+                    path.lineTo(cx + 10f, 10f);
+                    c.drawPath(path, p);
+                    c.drawLine(cx + 10f, 10f, cx + 2f, 10f, p);
+                    c.drawLine(cx + 10f, 10f, cx + 10f, 18f, p);
+                } else {
+                    path.lineTo(cx, 8f);
+                    c.drawPath(path, p);
+                    c.drawLine(cx, 8f, cx - 6f, 15f, p);
+                    c.drawLine(cx, 8f, cx + 6f, 15f, p);
+                }
+            }
+            return bmp;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private TravelEstimate buildDestinationEstimate(UberCarAutoBridge.CarAutoState state) {
@@ -288,7 +558,7 @@ public class UberCarMainScreen extends Screen implements DefaultLifecycleObserve
                     .setAddress(destAddress)
                     .build();
                 TravelEstimate destEst = buildDestinationEstimate(state);
-                Step step = buildCurrentStep(state);
+                Step step = buildCurrentStep(state, false);
                 TravelEstimate stepEst = new TravelEstimate.Builder(
                     toCarDistance(state.milesToTurn),
                     DateTimeWithZone.create(System.currentTimeMillis() + 60_000L, TimeZone.getDefault())

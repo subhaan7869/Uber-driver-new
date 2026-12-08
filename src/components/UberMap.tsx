@@ -975,16 +975,30 @@ export const UberMap: React.FC<UberMapProps> = ({
         });
       }
 
+      const isEatsOffer = trip.serviceName === 'Uber Eats';
       const pickupLL = mapToLatLng(trip.pickupCoords);
-      const pickupShort = trip.pickupArea.split('·')[0].trim();
+      const pickupShort = trip.merchantName || trip.pickupArea.split('·')[0].trim();
+      const pickupPinColor = isEatsOffer ? '#06C167' : '#05944F';
       const pickupEl = document.createElement('div');
       pickupEl.style.pointerEvents = 'none';
-      pickupEl.innerHTML = `
+      pickupEl.innerHTML = isEatsOffer
+        ? `
         <div style="position:relative;display:flex;flex-direction:column;align-items:center;">
-          <div style="position:absolute;bottom:22px;background:#05944F;color:#fff;font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:8px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,0.3);">Pickup · ${escapeHtml(
+          <div style="position:absolute;bottom:30px;background:#06C167;color:#fff;font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:8px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,0.3);">${escapeHtml(
             pickupShort
           )}</div>
-          <div style="width:15px;height:15px;border-radius:9999px;background:#05944F;border:2.5px solid #FFFFFF;box-shadow:0 2px 8px rgba(0,0,0,0.34);"></div>
+          <div style="width:24px;height:24px;border-radius:9999px;background:#06C167;border:2.5px solid #FFFFFF;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,0.35);">
+            <div style="width:7px;height:7px;border-radius:9999px;background:#FFFFFF;"></div>
+          </div>
+          <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #06C167;margin-top:-2px;"></div>
+        </div>
+      `
+        : `
+        <div style="position:relative;display:flex;flex-direction:column;align-items:center;">
+          <div style="position:absolute;bottom:22px;background:${pickupPinColor};color:#fff;font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:8px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,0.3);">Pickup · ${escapeHtml(
+            pickupShort
+          )}</div>
+          <div style="width:15px;height:15px;border-radius:9999px;background:${pickupPinColor};border:2.5px solid #FFFFFF;box-shadow:0 2px 8px rgba(0,0,0,0.34);"></div>
         </div>
       `;
       routeMarkersRef.current.push(
@@ -1014,10 +1028,24 @@ export const UberMap: React.FC<UberMapProps> = ({
       const dropoffShort = trip.dropoffArea.split('·')[0].trim();
       const dropoffLabel = isIntercity
         ? `${dropoffShort} (Intercity)`
+        : isEatsOffer
+        ? dropoffShort
         : `Dropoff · ${dropoffShort}`;
       const dropoffEl = document.createElement('div');
       dropoffEl.style.pointerEvents = 'none';
-      dropoffEl.innerHTML = `
+      dropoffEl.innerHTML = isEatsOffer
+        ? `
+        <div style="position:relative;display:flex;flex-direction:column;align-items:center;">
+          <div style="position:absolute;bottom:30px;background:#111111;color:#fff;font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:8px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,0.3);">${escapeHtml(
+            dropoffLabel
+          )}</div>
+          <div style="width:24px;height:24px;border-radius:9999px;background:#111111;border:2.5px solid #FFFFFF;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,0.35);">
+            <div style="width:7px;height:7px;border-radius:9999px;background:#FFFFFF;"></div>
+          </div>
+          <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #111111;margin-top:-2px;"></div>
+        </div>
+      `
+        : `
         <div style="position:relative;display:flex;flex-direction:column;align-items:center;">
           <div style="position:absolute;bottom:22px;background:${
             isIntercity ? '#7A1C79' : '#000000'

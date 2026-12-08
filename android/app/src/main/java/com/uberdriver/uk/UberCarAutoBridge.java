@@ -22,6 +22,10 @@ public final class UberCarAutoBridge {
 
     public static final class CarAutoState {
         public boolean online = false;
+        public boolean isOnBreak = false;
+        public boolean voiceNavEnabled = true;
+        public boolean isEV = false;
+        public int batteryPct = 84;
         public String city = "London";
         public String driverName = "Uber Driver UK";
         public String earningsText = "£0.00";
@@ -32,6 +36,7 @@ public final class UberCarAutoBridge {
         public double driverX = 646.0;
         public double driverY = 771.0;
         public double driverHeading = 0.0;
+        public int liveSpeedMph = 0;
 
         // Incoming offer state
         public boolean hasOffer = false;
@@ -40,6 +45,10 @@ public final class UberCarAutoBridge {
         public String offerType = "exclusive";
         public String offerServiceName = "UberX";
         public String offerFareText = "£0.00";
+        public String offerPayPerMileText = "";
+        public boolean offerIsCash = false;
+        public String offerMerchantName = "";
+        public int offerItemCount = 0;
         public String offerRatingText = "4.92";
         public int offerPickupMin = 4;
         public double offerPickupMiles = 1.1;
@@ -49,12 +58,20 @@ public final class UberCarAutoBridge {
         public String offerDropoffAddress = "";
         public String offerSurchargeLabel = "";
         public long offerExpiresAtMs = 0L;
+        public double offerPickupX = 0.0;
+        public double offerPickupY = 0.0;
+        public double offerDropoffX = 0.0;
+        public double offerDropoffY = 0.0;
+        public String offerRoutePointsJson = "[]";
 
         // Active trip & turn-by-turn navigation state
         public String activeTripId = "";
         public String activeServiceName = "UberX";
         public String activeRiderName = "Rider";
         public String activeFareText = "£0.00";
+        public String liveMeterFareText = "";
+        public boolean isCashJob = false;
+        public boolean isDelivery = false;
         public String activePickupAddress = "";
         public String activeStopAddress = "";
         public String activeDropoffAddress = "";
@@ -70,9 +87,22 @@ public final class UberCarAutoBridge {
         public String maneuverTitle = "";
         public String maneuverSubtitle = "";
         public int speedLimitMph = 30;
+        public boolean hasNextStep = false;
+        public String nextManeuverKind = "straight";
+        public String nextManeuverTitle = "";
+        public int roundaboutExit = 1;
+        public String lanesJson = "[]";
 
         public String routePointsJson = "[]";
         public String surgePointsJson = "[]";
+        public String speedCamerasJson = "[]";
+        public String nearbyCameraLabel = "";
+        public String busyRestaurantsJson = "[]";
+        public String trafficAlertText = "";
+        public String nearbyChargersJson = "[]";
+        public boolean destinationActive = false;
+        public String destinationLabel = "";
+
         public double pickupX = 0.0;
         public double pickupY = 0.0;
         public double stopX = 0.0;
@@ -84,6 +114,10 @@ public final class UberCarAutoBridge {
         public CarAutoState copy() {
             CarAutoState c = new CarAutoState();
             c.online = online;
+            c.isOnBreak = isOnBreak;
+            c.voiceNavEnabled = voiceNavEnabled;
+            c.isEV = isEV;
+            c.batteryPct = batteryPct;
             c.city = city;
             c.driverName = driverName;
             c.earningsText = earningsText;
@@ -93,12 +127,17 @@ public final class UberCarAutoBridge {
             c.driverX = driverX;
             c.driverY = driverY;
             c.driverHeading = driverHeading;
+            c.liveSpeedMph = liveSpeedMph;
             c.hasOffer = hasOffer;
             c.offerId = offerId;
             c.offerJson = offerJson;
             c.offerType = offerType;
             c.offerServiceName = offerServiceName;
             c.offerFareText = offerFareText;
+            c.offerPayPerMileText = offerPayPerMileText;
+            c.offerIsCash = offerIsCash;
+            c.offerMerchantName = offerMerchantName;
+            c.offerItemCount = offerItemCount;
             c.offerRatingText = offerRatingText;
             c.offerPickupMin = offerPickupMin;
             c.offerPickupMiles = offerPickupMiles;
@@ -108,10 +147,18 @@ public final class UberCarAutoBridge {
             c.offerDropoffAddress = offerDropoffAddress;
             c.offerSurchargeLabel = offerSurchargeLabel;
             c.offerExpiresAtMs = offerExpiresAtMs;
+            c.offerPickupX = offerPickupX;
+            c.offerPickupY = offerPickupY;
+            c.offerDropoffX = offerDropoffX;
+            c.offerDropoffY = offerDropoffY;
+            c.offerRoutePointsJson = offerRoutePointsJson;
             c.activeTripId = activeTripId;
             c.activeServiceName = activeServiceName;
             c.activeRiderName = activeRiderName;
             c.activeFareText = activeFareText;
+            c.liveMeterFareText = liveMeterFareText;
+            c.isCashJob = isCashJob;
+            c.isDelivery = isDelivery;
             c.activePickupAddress = activePickupAddress;
             c.activeStopAddress = activeStopAddress;
             c.activeDropoffAddress = activeDropoffAddress;
@@ -126,8 +173,20 @@ public final class UberCarAutoBridge {
             c.maneuverTitle = maneuverTitle;
             c.maneuverSubtitle = maneuverSubtitle;
             c.speedLimitMph = speedLimitMph;
+            c.hasNextStep = hasNextStep;
+            c.nextManeuverKind = nextManeuverKind;
+            c.nextManeuverTitle = nextManeuverTitle;
+            c.roundaboutExit = roundaboutExit;
+            c.lanesJson = lanesJson;
             c.routePointsJson = routePointsJson;
             c.surgePointsJson = surgePointsJson;
+            c.speedCamerasJson = speedCamerasJson;
+            c.nearbyCameraLabel = nearbyCameraLabel;
+            c.busyRestaurantsJson = busyRestaurantsJson;
+            c.trafficAlertText = trafficAlertText;
+            c.nearbyChargersJson = nearbyChargersJson;
+            c.destinationActive = destinationActive;
+            c.destinationLabel = destinationLabel;
             c.pickupX = pickupX;
             c.pickupY = pickupY;
             c.stopX = stopX;
@@ -209,6 +268,10 @@ public final class UberCarAutoBridge {
     }
 
     public static void dispatchAction(Context context, String action, String offerId, String offerJson) {
+        dispatchAction(context, action, offerId, offerJson, null);
+    }
+
+    public static void dispatchAction(Context context, String action, String offerId, String offerJson, String extra) {
         if (action == null || action.isEmpty()) return;
 
         // Instant optimistic feedback on Android Auto while WebView processes the event
@@ -226,11 +289,17 @@ public final class UberCarAutoBridge {
             if (snapshot != null) {
                 notifyListeners(snapshot);
             }
+        } else if ("toggle_voice_nav".equals(action)) {
+            CarAutoState snapshot;
+            synchronized (LOCK) {
+                currentState.voiceNavEnabled = !currentState.voiceNavEnabled;
+                snapshot = currentState.copy();
+            }
+            notifyListeners(snapshot);
         }
 
-        UberFloatingBubblePlugin.notifyBubbleAction(action, offerId, offerJson);
+        UberFloatingBubblePlugin.notifyBubbleAction(action, offerId, offerJson, extra);
 
-        // If MainActivity hasn't loaded the WebView yet (cold Android Auto boot), bring it up silently if needed
         if (!UberFloatingBubblePlugin.isPluginAttached() && context != null) {
             try {
                 Intent launch = new Intent(context.getApplicationContext(), MainActivity.class);
@@ -259,6 +328,10 @@ public final class UberCarAutoBridge {
 
     private static void applyJsonLocked(JSONObject obj) {
         currentState.online = obj.optBoolean("online", currentState.online);
+        currentState.isOnBreak = obj.optBoolean("isOnBreak", currentState.isOnBreak);
+        currentState.voiceNavEnabled = obj.optBoolean("voiceNavEnabled", currentState.voiceNavEnabled);
+        currentState.isEV = obj.optBoolean("isEV", currentState.isEV);
+        currentState.batteryPct = obj.optInt("batteryPct", currentState.batteryPct);
         currentState.city = obj.optString("city", currentState.city);
         currentState.driverName = obj.optString("driverName", currentState.driverName);
         currentState.earningsText = obj.optString("earningsText", currentState.earningsText);
@@ -269,6 +342,7 @@ public final class UberCarAutoBridge {
         currentState.driverX = obj.optDouble("driverX", currentState.driverX);
         currentState.driverY = obj.optDouble("driverY", currentState.driverY);
         currentState.driverHeading = obj.optDouble("driverHeading", currentState.driverHeading);
+        currentState.liveSpeedMph = obj.optInt("liveSpeedMph", currentState.liveSpeedMph);
 
         currentState.hasOffer = obj.optBoolean("hasOffer", false);
         currentState.offerId = obj.optString("offerId", "");
@@ -276,6 +350,10 @@ public final class UberCarAutoBridge {
         currentState.offerType = obj.optString("offerType", "exclusive");
         currentState.offerServiceName = obj.optString("offerServiceName", "UberX");
         currentState.offerFareText = obj.optString("offerFareText", "£0.00");
+        currentState.offerPayPerMileText = obj.optString("offerPayPerMileText", "");
+        currentState.offerIsCash = obj.optBoolean("offerIsCash", false);
+        currentState.offerMerchantName = obj.optString("offerMerchantName", "");
+        currentState.offerItemCount = obj.optInt("offerItemCount", 0);
         currentState.offerRatingText = obj.optString("offerRatingText", "4.92");
         currentState.offerPickupMin = obj.optInt("offerPickupMin", 4);
         currentState.offerPickupMiles = obj.optDouble("offerPickupMiles", 1.1);
@@ -285,11 +363,22 @@ public final class UberCarAutoBridge {
         currentState.offerDropoffAddress = obj.optString("offerDropoffAddress", "");
         currentState.offerSurchargeLabel = obj.optString("offerSurchargeLabel", "");
         currentState.offerExpiresAtMs = obj.optLong("offerExpiresAtMs", 0L);
+        currentState.offerPickupX = obj.optDouble("offerPickupX", 0.0);
+        currentState.offerPickupY = obj.optDouble("offerPickupY", 0.0);
+        currentState.offerDropoffX = obj.optDouble("offerDropoffX", 0.0);
+        currentState.offerDropoffY = obj.optDouble("offerDropoffY", 0.0);
+        JSONArray offerRouteArr = obj.optJSONArray("offerRoutePoints");
+        currentState.offerRoutePointsJson = offerRouteArr != null
+            ? offerRouteArr.toString()
+            : obj.optString("offerRoutePointsJson", "[]");
 
         currentState.activeTripId = obj.optString("activeTripId", "");
         currentState.activeServiceName = obj.optString("activeServiceName", "UberX");
         currentState.activeRiderName = obj.optString("activeRiderName", "Rider");
         currentState.activeFareText = obj.optString("activeFareText", "£0.00");
+        currentState.liveMeterFareText = obj.optString("liveMeterFareText", "");
+        currentState.isCashJob = obj.optBoolean("isCashJob", false);
+        currentState.isDelivery = obj.optBoolean("isDelivery", false);
         currentState.activePickupAddress = obj.optString("activePickupAddress", "");
         currentState.activeStopAddress = obj.optString("activeStopAddress", "");
         currentState.activeDropoffAddress = obj.optString("activeDropoffAddress", "");
@@ -305,11 +394,29 @@ public final class UberCarAutoBridge {
         currentState.maneuverTitle = obj.optString("maneuverTitle", "");
         currentState.maneuverSubtitle = obj.optString("maneuverSubtitle", "");
         currentState.speedLimitMph = obj.optInt("speedLimitMph", 30);
+        currentState.hasNextStep = obj.optBoolean("hasNextStep", false);
+        currentState.nextManeuverKind = obj.optString("nextManeuverKind", "straight");
+        currentState.nextManeuverTitle = obj.optString("nextManeuverTitle", "");
+        currentState.roundaboutExit = obj.optInt("roundaboutExit", 1);
+
+        JSONArray lanesArr = obj.optJSONArray("lanes");
+        currentState.lanesJson = lanesArr != null ? lanesArr.toString() : obj.optString("lanesJson", "[]");
 
         JSONArray routeArr = obj.optJSONArray("routePoints");
         currentState.routePointsJson = routeArr != null ? routeArr.toString() : obj.optString("routePointsJson", "[]");
         JSONArray surgeArr = obj.optJSONArray("surgePoints");
         currentState.surgePointsJson = surgeArr != null ? surgeArr.toString() : obj.optString("surgePointsJson", "[]");
+        JSONArray camArr = obj.optJSONArray("speedCameras");
+        currentState.speedCamerasJson = camArr != null ? camArr.toString() : obj.optString("speedCamerasJson", "[]");
+        currentState.nearbyCameraLabel = obj.optString("nearbyCameraLabel", "");
+        JSONArray eatsArr = obj.optJSONArray("busyRestaurants");
+        currentState.busyRestaurantsJson = eatsArr != null ? eatsArr.toString() : obj.optString("busyRestaurantsJson", "[]");
+        currentState.trafficAlertText = obj.optString("trafficAlertText", "");
+        JSONArray chgArr = obj.optJSONArray("nearbyChargers");
+        currentState.nearbyChargersJson = chgArr != null ? chgArr.toString() : obj.optString("nearbyChargersJson", "[]");
+
+        currentState.destinationActive = obj.optBoolean("destinationActive", false);
+        currentState.destinationLabel = obj.optString("destinationLabel", "");
 
         currentState.pickupX = obj.optDouble("pickupX", 0.0);
         currentState.pickupY = obj.optDouble("pickupY", 0.0);

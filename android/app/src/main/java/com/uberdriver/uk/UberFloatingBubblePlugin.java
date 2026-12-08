@@ -111,10 +111,14 @@ public class UberFloatingBubblePlugin extends Plugin {
     }
 
     public static void notifyBubbleAction(String action, String offerId, String offerJson) {
+        notifyBubbleAction(action, offerId, offerJson, null);
+    }
+
+    public static void notifyBubbleAction(String action, String offerId, String offerJson, String extra) {
         String safeAction = (action != null && !action.isEmpty()) ? action : "open";
-        String key = safeAction + ":" + (offerId != null ? offerId : "");
+        String key = safeAction + ":" + (offerId != null ? offerId : "") + ":" + (extra != null ? extra : "");
         long now = System.currentTimeMillis();
-        if (key.equals(lastActionKey) && (now - lastActionAtMs) < 2500L) {
+        if (key.equals(lastActionKey) && (now - lastActionAtMs) < 1800L) {
             return;
         }
         lastActionKey = key;
@@ -130,6 +134,7 @@ public class UberFloatingBubblePlugin extends Plugin {
             payload.put("action", safeAction);
             if (offerId != null) payload.put("offerId", offerId);
             if (offerJson != null) payload.put("offerJson", offerJson);
+            if (extra != null) payload.put("extra", extra);
             payload.put("tappedAt", now);
             plugin.notifyListeners("bubbleTapped", payload, true);
         }

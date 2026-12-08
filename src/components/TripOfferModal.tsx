@@ -1,11 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { Banknote, Package, PawPrint, Route, ShieldAlert, Star, Store, User, X } from 'lucide-react';
+import {
+  Banknote,
+  Clock,
+  PawPrint,
+  Radio,
+  Route,
+  ShieldAlert,
+  Star,
+  User,
+  Utensils,
+  X,
+} from 'lucide-react';
 import { TripFilterRules, TripOffer } from '../types/driver';
 import { triggerHaptic } from '../utils/uberSounds';
 
 function renderServiceIcon(item: TripOffer, sizeClass = 'w-3 h-3') {
   if (item.isIntercity) return <Route className={sizeClass} />;
-  if (item.serviceName === 'Uber Eats') return <Package className={sizeClass} />;
+  if (item.serviceName === 'Uber Eats') return <Utensils className={sizeClass} />;
   if (item.serviceName === 'Uber Pet') return <PawPrint className={sizeClass} />;
   return <User className={`${sizeClass} fill-white`} />;
 }
@@ -88,7 +99,6 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
     if (matchingId === null || matchingSecLeft > 0) return;
     const target = radarOffers.find((o) => o.id === matchingId) || offer;
     setMatchingId(null);
-    // 70% chance driver wins match, 30% chance another driver matched first
     const success = Math.random() < 0.7;
     if (success) {
       onAccept(target);
@@ -99,7 +109,16 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
     } else {
       onDecline(target);
     }
-  }, [matchingId, matchingSecLeft, offer, radarOffers, onAccept, onRadarMatchFailed, onDeclineRadarItem, onDecline]);
+  }, [
+    matchingId,
+    matchingSecLeft,
+    offer,
+    radarOffers,
+    onAccept,
+    onRadarMatchFailed,
+    onDeclineRadarItem,
+    onDecline,
+  ]);
 
   const handleAction = (targetOffer: TripOffer) => {
     triggerHaptic('accept');
@@ -111,6 +130,243 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
     setMatchingSecLeft(10);
   };
 
+  const renderRadarMatchCard = (
+    item: TripOffer,
+    dismissHandler: (target: TripOffer) => void,
+    standaloneCountdownSec?: number
+  ) => {
+    const isEats = item.serviceName === 'Uber Eats';
+    const isMatchingThis = matchingId === item.id;
+    const totalMinutes = item.pickupMinutes + item.tripMinutes;
+    const totalMiles = Number((item.pickupMiles + item.tripMiles).toFixed(1));
+    const perMi = item.fare / Math.max(0.5, totalMiles);
+
+    return (
+      <div
+        key={item.id}
+        className={`rounded-2xl border bg-white dark:bg-[#141416] shadow-2xl overflow-hidden w-full transition-all ${
+          isMatchingThis
+            ? isEats
+              ? 'border-[#06C167] ring-2 ring-[#06C167]/25'
+              : 'border-black dark:border-white ring-2 ring-black/15 dark:ring-white/20'
+            : 'border-black/10 dark:border-white/10'
+        }`}
+      >
+        {/* Distinct Trip Radar Strip */}
+        <div
+          className={`px-4 py-2 flex items-center justify-between border-b text-[12px] font-bold ${
+            isEats
+              ? 'bg-[#EAF8F0] dark:bg-[#13261C] border-[#06C167]/20 text-[#05944F] dark:text-[#34D399]'
+              : 'bg-[#F2F4F7] dark:bg-[#1D2028] border-black/5 dark:border-white/10 text-[#1F2937] dark:text-neutral-200'
+          }`}
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <Radio className="w-3.5 h-3.5" />
+            <span>{isEats ? 'Trip Radar · Delivery Match' : 'Trip Radar · Ride Match'}</span>
+          </span>
+          <span className="tabular-nums text-[#545454] dark:text-neutral-400">
+            {isMatchingThis
+              ? `Matching (${matchingSecLeft}s)`
+              : standaloneCountdownSec !== undefined
+              ? `${standaloneCountdownSec}s`
+              : 'Shared offer'}
+          </span>
+        </div>
+
+        {/* Countdown / Matching progress strip */}
+        {(isMatchingThis || standaloneCountdownSec !== undefined) && (
+          <div className="w-full h-1 bg-[#EEEEEE] dark:bg-white/10">
+            <div
+              className={`h-full transition-all duration-1000 ease-linear ${
+                isEats ? 'bg-[#06C167]' : 'bg-black dark:bg-white'
+              }`}
+              style={{
+                width: `${
+                  isMatchingThis
+                    ? Math.max(0, (matchingSecLeft / 10) * 100)
+                    : Math.max(0, ((standaloneCountdownSec ?? 0) / Math.max(1, item.expiresInSec)) * 100)
+                }%`,
+              }}
+            />
+          </div>
+        )}
+
+        <div className="p-4">
+          {/* Top Row */}
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                {isEats ? (
+                  <span className="inline-flex items-center gap-1.5 bg-[#1F2937] dark:bg-neutral-700 text-white text-[12px] font-bold px-2.5 py-0.5 rounded-[6px] leading-tight">
+                    <Utensils className="w-3 h-3" />
+                    <span>Delivery</span>
+                    {item.stopAddress && (
+                      <span className="bg-white/20 px-1 rounded text-[11px]">2</span>
+                    )}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 bg-[#6B7280] dark:bg-neutral-600 text-white text-[12px] font-semibold px-2 py-0.5 rounded-[5px] leading-tight">
+                    {renderServiceIcon(item, 'w-3 h-3')}
+                    <span>{item.serviceName}</span>
+                  </span>
+                )}
+                <span className="text-[12px] font-semibold text-[#545454] dark:text-neutral-400">
+                  {isEats ? 'Fastest courier wins' : 'Sent to nearby drivers'}
+                </span>
+              </div>
+
+              {/* Large Fare */}
+              <div className="mt-1.5 flex items-baseline gap-2 flex-wrap">
+                <span className="text-[38px] leading-none font-extrabold tracking-tight text-black dark:text-white tabular-nums">
+                  £{item.fare.toFixed(2)}
+                </span>
+                <span className="text-[12.5px] font-bold text-[#05944F] dark:text-[#34D399] tabular-nums">
+                  £{perMi.toFixed(2)}/mi
+                </span>
+              </div>
+
+              {/* Metadata line */}
+              {isEats ? (
+                <div className="mt-1 text-[13px] text-[#545454] dark:text-neutral-400 space-y-0.5">
+                  <p>
+                    Includes expected tip
+                    {item.surgeBonus ? ` · +£${item.surgeBonus.toFixed(2)} surge` : ''}
+                    {item.boostBonus ? ` · +£${item.boostBonus.toFixed(2)} Boost+` : ''}
+                  </p>
+                  {(item.eatsOrderCode || item.requiresAgeCheck) && (
+                    <p className="text-[12px]">
+                      {[
+                        item.eatsOrderCode ?? null,
+                        item.requiresAgeCheck ? 'Challenge 25 ID' : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-1.5 flex items-center gap-1.5 flex-wrap text-[13.5px] font-semibold text-[#222222] dark:text-neutral-200 tabular-nums">
+                  <Star className="w-3.5 h-3.5 fill-current text-black dark:text-white" />
+                  <span>{item.rating.toFixed(2)}</span>
+                  {item.paymentMethod === 'cash' && (
+                    <span className="text-[12px] font-bold text-[#05944F]">· Cash Meter</span>
+                  )}
+                  {item.surgeBonus && (
+                    <span className="text-[12px] font-medium text-[#7A1C79] dark:text-purple-300">
+                      · +£{item.surgeBonus.toFixed(2)} surge
+                    </span>
+                  )}
+                  {item.isIntercity && (
+                    <span className="text-[12px] font-semibold text-[#7A1C79] dark:text-purple-300">
+                      · Out of City
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => dismissHandler(item)}
+              className="w-11 h-11 rounded-xl bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 active:scale-95 flex items-center justify-center transition-all shrink-0"
+              aria-label="Dismiss Trip Radar request"
+            >
+              <X className="w-5 h-5 text-black dark:text-white" />
+            </button>
+          </div>
+
+          {/* Eats vs Ride Route Layout */}
+          {isEats ? (
+            <div className="border-t border-[#EAEAEA] dark:border-white/10 mt-3 pt-3 mb-4 space-y-2.5">
+              <div className="flex items-center gap-2 text-[14.5px] font-bold text-black dark:text-white tabular-nums">
+                <Clock className="w-4 h-4 text-[#111111] dark:text-white shrink-0" />
+                <span>
+                  {totalMinutes} min ({totalMiles} mi) total
+                </span>
+              </div>
+              <div className="flex items-stretch gap-3">
+                <div className="flex flex-col items-center py-1.5 shrink-0">
+                  <div className="w-2 h-2 rounded-full bg-black dark:bg-white" />
+                  <div className="w-[1.5px] flex-1 bg-[#444444] dark:bg-white/45 my-1 min-h-[16px]" />
+                  <div className="w-2 h-2 bg-black dark:bg-white rounded-[1px]" />
+                </div>
+                <div className="flex-1 min-w-0 space-y-1.5 text-[14px]">
+                  <p className="font-semibold text-black dark:text-white truncate">
+                    {item.merchantName ? `${item.merchantName} · ${item.pickupAddress}` : item.pickupAddress}
+                  </p>
+                  <p className="font-medium text-[#545454] dark:text-neutral-400 truncate">
+                    {item.dropoffAddress}, {item.dropoffArea}
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="border-t border-[#EAEAEA] dark:border-white/10 mt-3 pt-3 mb-4">
+              <div className="flex items-stretch gap-3">
+                <div className="flex flex-col items-center py-1.5 shrink-0">
+                  <div className="w-2 h-2 rounded-full bg-black dark:bg-white" />
+                  <div className="w-[1.5px] flex-1 bg-[#444444] dark:bg-white/45 my-1 min-h-[22px]" />
+                  {item.stopAddress && (
+                    <>
+                      <div className="w-2 h-2 rounded-full bg-[#F59E0B]" />
+                      <div className="w-[1.5px] flex-1 bg-[#444444] dark:bg-white/45 my-1 min-h-[14px]" />
+                    </>
+                  )}
+                  <div className="w-2 h-2 bg-black dark:bg-white rounded-[1px]" />
+                </div>
+
+                <div className="flex-1 min-w-0 space-y-2.5">
+                  <div>
+                    <p className="text-[15px] font-semibold text-black dark:text-white leading-snug tabular-nums">
+                      {item.pickupMinutes} mins ({item.pickupMiles} mi) away
+                    </p>
+                    <p className="text-[13.5px] text-[#545454] dark:text-neutral-400 truncate">
+                      {item.pickupAddress}, {item.pickupArea}
+                    </p>
+                  </div>
+                  {item.stopAddress && (
+                    <p className="text-[13px] font-semibold text-[#B45309] dark:text-amber-300 truncate">
+                      Stop 1 · {item.stopAddress}
+                    </p>
+                  )}
+                  <div>
+                    <p className="text-[15px] font-semibold text-black dark:text-white leading-snug tabular-nums">
+                      {item.tripMinutes} mins ({item.tripMiles} mi) trip
+                    </p>
+                    <p className="text-[13.5px] text-[#545454] dark:text-neutral-400 truncate">
+                      {item.dropoffAddress}, {item.dropoffArea}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Match CTA: Slate/Dark for Eats Match vs Matte Black for UberX Match */}
+          <button
+            type="button"
+            disabled={isMatchingThis}
+            onClick={() => handleAction(item)}
+            className={`w-full h-12 rounded-xl text-[16px] font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-75 tabular-nums ${
+              isEats
+                ? 'bg-[#111827] hover:bg-black text-white dark:bg-[#06C167] dark:text-white'
+                : 'bg-black hover:bg-neutral-800 text-white dark:bg-white dark:text-black'
+            }`}
+          >
+            <Radio className="w-4 h-4" />
+            <span>
+              {isMatchingThis
+                ? `Matching... (${matchingSecLeft}s)`
+                : isEats
+                ? `Match Delivery · £${item.fare.toFixed(2)}`
+                : 'Match'}
+            </span>
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   if (showRadarList) {
     return (
       <div className="bg-white dark:bg-[#141416] rounded-t-3xl lg:rounded-2xl shadow-2xl border border-black/10 dark:border-white/10 p-4 max-h-[75vh] overflow-y-auto">
@@ -118,20 +374,20 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-[18px] font-bold text-black dark:text-white">Trip Radar</h3>
-              <span className="px-2 py-0.5 rounded-full bg-[#F3F3F3] dark:bg-white/10 text-[11px] font-bold text-[#545454] dark:text-neutral-300 tabular-nums">
-                {matchingId ? `Matching (${matchingSecLeft}s)` : `Refreshes in ${radarRefreshSecLeft}s`}
+              <span className="text-[12px] font-semibold text-[#545454] dark:text-neutral-300 tabular-nums">
+                · {matchingId ? `Matching (${matchingSecLeft}s)` : `Refreshes in ${radarRefreshSecLeft}s`}
               </span>
             </div>
             <p className="text-[13px] text-[#545454] dark:text-neutral-400">
               {matchingId
                 ? 'Checking driver availability — hold tight for up to 10s...'
-                : `${radarOffers.length} nearby & Intercity requests sent to multiple drivers`}
+                : `${radarOffers.length} shared requests sent to nearby drivers & couriers`}
             </p>
           </div>
           <button
             type="button"
             onClick={onCloseRadarList}
-            className="w-10 h-10 rounded-xl bg-[#EEEEEE] dark:bg-white/10 flex items-center justify-center hover:bg-[#E2E2E2] dark:hover:bg-white/15 transition-colors"
+            className="w-11 h-11 rounded-xl bg-[#EEEEEE] dark:bg-white/10 flex items-center justify-center hover:bg-[#E2E2E2] dark:hover:bg-white/15 transition-colors"
             aria-label="Close Trip Radar"
           >
             <X className="w-5 h-5 text-black dark:text-white" />
@@ -142,151 +398,14 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
           <div className="py-8 text-center space-y-2">
             <p className="text-[15px] font-bold text-black dark:text-white">No active Trip Radar offers</p>
             <p className="text-[13px] text-[#545454] dark:text-neutral-400 tabular-nums">
-              Waiting for nearby rider demand...
+              Waiting for nearby rider & delivery demand...
             </p>
           </div>
         ) : (
           <div className="space-y-3">
-            {radarOffers.map((item) => {
-              const isMatchingThis = matchingId === item.id;
-              return (
-                <div
-                  key={item.id}
-                  className={`rounded-2xl border p-4 bg-white dark:bg-[#1B1D22] shadow-xs transition-all ${
-                    isMatchingThis
-                      ? 'border-[#276EF1] ring-2 ring-[#276EF1]/25'
-                      : 'border-black/10 dark:border-white/10'
-                  }`}
-                >
-                  {isMatchingThis && (
-                    <div className="mb-3">
-                      <div className="flex items-center justify-between text-[11.5px] font-bold text-[#276EF1] mb-1 tabular-nums">
-                        <span>Matching in Trip Radar...</span>
-                        <span>{matchingSecLeft}s</span>
-                      </div>
-                      <div className="w-full h-1.5 rounded-full bg-[#E8F0FE] dark:bg-white/10 overflow-hidden">
-                        <div
-                          className="h-full bg-[#276EF1] transition-all duration-1000 ease-linear"
-                          style={{ width: `${Math.max(0, (matchingSecLeft / 10) * 100)}%` }}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Top Row: Grey Service Pill + Top-Right Dismiss X */}
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="inline-flex items-center gap-1 bg-[#737373] dark:bg-neutral-600 text-white text-[12px] font-semibold px-2 py-0.5 rounded-[5px] leading-tight">
-                          {renderServiceIcon(item, 'w-3 h-3')}
-                          <span>{item.serviceName}</span>
-                        </span>
-                        {item.paymentMethod === 'cash' && (
-                          <span className="inline-flex items-center gap-1 bg-[#E6F4EA] dark:bg-emerald-950/70 text-[#05944F] text-[11px] font-extrabold px-2 py-0.5 rounded-[5px]">
-                            <Banknote className="w-3 h-3" />
-                            Cash · Meter
-                          </span>
-                        )}
-                        {item.merchantName && (
-                          <span className="inline-flex items-center gap-1 bg-[#FFF3D6] dark:bg-amber-950/60 text-[#B45309] dark:text-amber-300 text-[11px] font-bold px-2 py-0.5 rounded-[5px]">
-                            <Store className="w-3 h-3" />
-                            {item.merchantName}
-                          </span>
-                        )}
-                        {item.isIntercity && (
-                          <span className="text-[11.5px] font-semibold text-[#7A1C79] dark:text-purple-300">
-                            Out of City
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Large Bold Fare */}
-                      <div className="mt-1.5 flex items-baseline gap-2 flex-wrap">
-                        <span className="text-[38px] leading-none font-extrabold tracking-tight text-black dark:text-white tabular-nums">
-                          £{item.fare.toFixed(2)}
-                        </span>
-                        <span className="text-[12px] font-bold text-[#05944F] tabular-nums">
-                          £{(item.fare / Math.max(0.5, item.tripMiles + item.pickupMiles)).toFixed(2)}/mi
-                        </span>
-                      </div>
-
-                      {/* Unboxed Star Rating */}
-                      <div className="mt-1.5 flex items-center gap-1.5 text-[14px] font-semibold text-[#222222] dark:text-neutral-200 tabular-nums">
-                        <Star className="w-3.5 h-3.5 fill-current text-black dark:text-white" />
-                        <span>{item.rating.toFixed(2)}</span>
-                        {item.surgeBonus && (
-                          <span className="text-[12px] font-medium text-[#7A1C79] dark:text-purple-300">
-                            · +£{item.surgeBonus.toFixed(2)} surge
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => (onDeclineRadarItem || onDecline)(item)}
-                      className="w-10 h-10 rounded-xl bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 active:scale-95 flex items-center justify-center transition-all shrink-0"
-                      aria-label="Dismiss Trip Radar request"
-                    >
-                      <X className="w-5 h-5 text-black dark:text-white" />
-                    </button>
-                  </div>
-
-                  {/* Divider + Dot/Line/Square Pickup & Dropoff Timeline */}
-                  <div className="border-t border-[#EAEAEA] dark:border-white/10 mt-3 pt-3 mb-4">
-                    <div className="flex items-stretch gap-3">
-                      <div className="flex flex-col items-center py-1.5 shrink-0">
-                        <div className="w-2 h-2 rounded-full bg-black dark:bg-white" />
-                        <div className="w-[1.5px] flex-1 bg-[#444444] dark:bg-white/45 my-1 min-h-[22px]" />
-                        {item.stopAddress && (
-                          <>
-                            <div className="w-2 h-2 rounded-full bg-[#F59E0B]" />
-                            <div className="w-[1.5px] flex-1 bg-[#444444] dark:bg-white/45 my-1 min-h-[14px]" />
-                          </>
-                        )}
-                        <div className="w-2 h-2 bg-black dark:bg-white rounded-[1px]" />
-                      </div>
-
-                      <div className="flex-1 min-w-0 space-y-2.5">
-                        <div>
-                          <p className="text-[15px] font-semibold text-black dark:text-white leading-snug tabular-nums">
-                            {item.pickupMinutes} mins ({item.pickupMiles} mi) away
-                          </p>
-                          <p className="text-[13.5px] text-[#545454] dark:text-neutral-400 truncate">
-                            {item.pickupAddress}, {item.pickupArea}
-                          </p>
-                        </div>
-                        {item.stopAddress && (
-                          <div>
-                            <p className="text-[13px] font-semibold text-[#B45309] dark:text-amber-300 truncate">
-                              Stop 1 · {item.stopAddress}
-                            </p>
-                          </div>
-                        )}
-                        <div>
-                          <p className="text-[15px] font-semibold text-black dark:text-white leading-snug tabular-nums">
-                            {item.tripMinutes} mins ({item.tripMiles} mi) trip
-                          </p>
-                          <p className="text-[13.5px] text-[#545454] dark:text-neutral-400 truncate">
-                            {item.dropoffAddress}, {item.dropoffArea}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Full-width Black Match CTA */}
-                  <button
-                    type="button"
-                    disabled={matchingId === item.id}
-                    onClick={() => handleAction(item)}
-                    className="w-full h-12 rounded-xl bg-black dark:bg-[#276EF1] text-white text-[16px] font-semibold hover:bg-neutral-800 dark:hover:bg-[#1E5CD4] active:scale-[0.99] transition-all disabled:opacity-70 tabular-nums"
-                  >
-                    {matchingId === item.id ? `Matching... (${matchingSecLeft}s)` : 'Match'}
-                  </button>
-                </div>
-              );
-            })}
+            {radarOffers.map((item) =>
+              renderRadarMatchCard(item, onDeclineRadarItem || onDecline)
+            )}
           </div>
         )}
       </div>
@@ -295,149 +414,141 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
 
   const isExclusive = offer.type === 'exclusive';
 
+  // Standalone Trip Radar / Match card (distinct for Uber Eats vs UberX)
   if (!isExclusive) {
+    return renderRadarMatchCard(offer, onDecline, secondsLeft);
+  }
+
+  // Normal Exclusive Uber Eats Delivery Card — modeled cleanly after the screenshot
+  if (offer.serviceName === 'Uber Eats') {
+    const totalMinutes = offer.pickupMinutes + offer.tripMinutes;
+    const totalMiles = Number((offer.pickupMiles + offer.tripMiles).toFixed(1));
+    const perMi = offer.fare / Math.max(0.5, totalMiles);
+
     return (
       <div className="bg-white dark:bg-[#141416] rounded-2xl shadow-2xl border border-black/10 dark:border-white/10 overflow-hidden w-full">
-        {/* Countdown Progress Strip */}
+        {/* Uber Eats Green Countdown Strip */}
         <div className="w-full h-1 bg-[#EEEEEE] dark:bg-white/10">
           <div
-            className="h-full bg-black dark:bg-white transition-all duration-1000 ease-linear"
+            className="h-full bg-[#06C167] transition-all duration-1000 ease-linear"
             style={{ width: `${progressPct}%` }}
           />
         </div>
 
         <div className="p-4">
-          {/* Top Row: Grey Service Pill + Top-Right Dismiss X */}
+          {/* Top Row: Green [Delivery] badge + unboxed Exclusive label + Top-right X */}
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1 bg-[#737373] dark:bg-neutral-600 text-white text-[12px] font-semibold px-2 py-0.5 rounded-[5px] leading-tight">
-                  {renderServiceIcon(offer, 'w-3 h-3')}
-                  <span>{offer.serviceName}</span>
+                <span className="inline-flex items-center gap-1.5 bg-[#06C167] text-white text-[13px] font-bold px-2.5 py-1 rounded-[7px] leading-tight">
+                  <Utensils className="w-3.5 h-3.5" />
+                  <span>Delivery</span>
+                  {offer.stopAddress && (
+                    <span className="bg-[#111111]/80 text-white text-[11px] font-extrabold px-1.5 py-0.5 rounded">
+                      2
+                    </span>
+                  )}
                 </span>
-                {offer.paymentMethod === 'cash' && (
-                  <span className="inline-flex items-center gap-1 bg-[#E6F4EA] dark:bg-emerald-950/70 text-[#05944F] text-[11px] font-extrabold px-2 py-0.5 rounded-[5px]">
-                    <Banknote className="w-3 h-3" />
-                    Cash · Meter
-                  </span>
-                )}
-                {offer.merchantName && (
-                  <span className="inline-flex items-center gap-1 bg-[#FFF3D6] dark:bg-amber-950/60 text-[#B45309] dark:text-amber-300 text-[11px] font-bold px-2 py-0.5 rounded-[5px]">
-                    <Store className="w-3 h-3" />
-                    {offer.merchantName}
-                  </span>
-                )}
-                {offer.isIntercity && (
-                  <span className="text-[11.5px] font-semibold text-[#7A1C79] dark:text-purple-300">
-                    Out of City
-                  </span>
-                )}
+                <span className="text-[14px] font-semibold text-[#06C167] dark:text-[#34D399]">
+                  Exclusive
+                </span>
               </div>
 
-              {/* Large Bold Fare */}
-              <div className="mt-1.5 flex items-baseline gap-2 flex-wrap">
-                <span className="text-[40px] leading-none font-extrabold tracking-tight text-black dark:text-white tabular-nums">
+              {/* Giant Fare Hero */}
+              <div className="mt-2 flex items-baseline gap-2.5 flex-wrap">
+                <span className="text-[42px] leading-none font-extrabold tracking-tight text-black dark:text-white tabular-nums">
                   £{offer.fare.toFixed(2)}
                 </span>
-                <span className="px-2 py-0.5 rounded-md bg-[#E6F4EA] dark:bg-emerald-950/60 text-[#05944F] text-[12px] font-bold tabular-nums">
-                  £{(offer.fare / Math.max(0.5, offer.tripMiles + offer.pickupMiles)).toFixed(2)}/mi
+                <span className="text-[13px] font-semibold text-[#545454] dark:text-neutral-400 tabular-nums">
+                  £{perMi.toFixed(2)}/mi
                 </span>
               </div>
 
-              {/* Unboxed Star Rating */}
-              <div className="mt-1.5 flex items-center gap-1.5 flex-wrap text-[14px] font-semibold text-[#222222] dark:text-neutral-200 tabular-nums">
-                <Star className="w-3.5 h-3.5 fill-current text-black dark:text-white" />
-                <span>{offer.rating.toFixed(2)}</span>
-                {offer.surgeBonus && (
-                  <span className="text-[12px] font-medium text-[#7A1C79] dark:text-purple-300">
-                    · +£{offer.surgeBonus.toFixed(2)} {offer.surgeLockedBonus ? 'locked surge' : 'surge'}
-                  </span>
-                )}
-                {offer.boostBonus && (
-                  <span className="text-[12px] font-semibold text-[#276EF1]">
-                    · +£{offer.boostBonus.toFixed(2)} Boost+
-                  </span>
-                )}
-                {offer.eatsOrderCode && (
-                  <span className="text-[12px] font-bold text-[#05944F]">
-                    · {offer.eatsOrderCode}
-                  </span>
-                )}
-                {offer.ulezStatus && (
-                  <span className="text-[11.5px] font-semibold text-[#276EF1]">
-                    · {offer.ulezStatus.includes('Exempt') ? 'ULEZ Exempt' : 'ULEZ OK'}
-                  </span>
-                )}
+              {/* Clean Delivery Sub-lines matching screenshot */}
+              <div className="mt-1.5 space-y-0.5 text-[13.5px] text-[#545454] dark:text-neutral-300">
+                <p>
+                  Includes expected tip
+                  {offer.surgeBonus ? ` · +£${offer.surgeBonus.toFixed(2)} surge` : ''}
+                  {offer.boostBonus ? ` · +£${offer.boostBonus.toFixed(2)} Boost+` : ''}
+                </p>
+                <p className="text-[12.5px] font-medium text-[#6B6B6B] dark:text-neutral-400 flex items-center gap-1.5 flex-wrap">
+                  <span>{offer.eatsOrderCode || 'Standard bag collection'}</span>
+                  {offer.merchantCategory === 'grocery' && <span>· Grocery Shop</span>}
+                  {offer.merchantCategory === 'pharmacy' && <span>· Pharmacy</span>}
+                  {offer.requiresAgeCheck && (
+                    <span className="inline-flex items-center gap-1 text-[#E11900] dark:text-red-400 font-semibold">
+                      · <ShieldAlert className="w-3.5 h-3.5 inline" /> Challenge 25 ID
+                    </span>
+                  )}
+                </p>
               </div>
             </div>
 
             <button
               type="button"
               onClick={() => onDecline(offer)}
-              className="w-10 h-10 rounded-xl bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 active:scale-95 flex items-center justify-center transition-all shrink-0"
-              aria-label="Decline Trip Radar request"
+              className="w-11 h-11 rounded-xl bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 active:scale-95 flex items-center justify-center transition-all shrink-0"
+              aria-label="Decline delivery request"
             >
               <X className="w-5 h-5 text-black dark:text-white" />
             </button>
           </div>
 
-          {/* Divider + Dot/Line/Square Pickup & Dropoff Timeline */}
-          <div className="border-t border-[#EAEAEA] dark:border-white/10 mt-3 pt-3 mb-4">
+          {/* Total Time & Distance + Pickup/Dropoff Stops */}
+          <div className="border-t border-[#EEEEEE] dark:border-white/10 mt-3 pt-3 mb-4 space-y-2.5">
+            <div className="flex items-center gap-2 text-[15px] font-bold text-black dark:text-white tabular-nums">
+              <Clock className="w-4 h-4 text-black dark:text-white shrink-0" />
+              <span>
+                {totalMinutes} min ({totalMiles} mi) total
+              </span>
+            </div>
+
             <div className="flex items-stretch gap-3">
               <div className="flex flex-col items-center py-1.5 shrink-0">
                 <div className="w-2 h-2 rounded-full bg-black dark:bg-white" />
-                <div className="w-[1.5px] flex-1 bg-[#444444] dark:bg-white/45 my-1 min-h-[22px]" />
+                <div className="w-[1.5px] flex-1 bg-[#444444] dark:bg-white/45 my-1 min-h-[16px]" />
                 {offer.stopAddress && (
                   <>
-                    <div className="w-2 h-2 rounded-full bg-[#F59E0B]" />
-                    <div className="w-[1.5px] flex-1 bg-[#444444] dark:bg-white/45 my-1 min-h-[14px]" />
+                    <div className="w-2 h-2 rounded-full bg-[#06C167]" />
+                    <div className="w-[1.5px] flex-1 bg-[#444444] dark:bg-white/45 my-1 min-h-[12px]" />
                   </>
                 )}
                 <div className="w-2 h-2 bg-black dark:bg-white rounded-[1px]" />
               </div>
 
-              <div className="flex-1 min-w-0 space-y-2.5">
-                <div>
-                  <p className="text-[15px] font-semibold text-black dark:text-white leading-snug tabular-nums">
-                    {offer.pickupMinutes} mins ({offer.pickupMiles} mi) away
-                  </p>
-                  <p className="text-[13.5px] text-[#545454] dark:text-neutral-400 truncate">
-                    {offer.pickupAddress}, {offer.pickupArea}
-                  </p>
-                </div>
+              <div className="flex-1 min-w-0 space-y-1.5 text-[14px]">
+                <p className="font-semibold text-black dark:text-white truncate">
+                  {offer.merchantName
+                    ? `${offer.merchantName} · ${offer.pickupAddress}`
+                    : `${offer.pickupAddress}, ${offer.pickupArea}`}
+                </p>
                 {offer.stopAddress && (
-                  <div>
-                    <p className="text-[13px] font-semibold text-[#B45309] dark:text-amber-300 truncate">
-                      Stop 1 · {offer.stopAddress}
-                    </p>
-                  </div>
+                  <p className="font-semibold text-[#05944F] dark:text-[#34D399] truncate">
+                    Order 2 · {offer.stopAddress}
+                  </p>
                 )}
-                <div>
-                  <p className="text-[15px] font-semibold text-black dark:text-white leading-snug tabular-nums">
-                    {offer.tripMinutes} mins ({offer.tripMiles} mi) trip
-                  </p>
-                  <p className="text-[13.5px] text-[#545454] dark:text-neutral-400 truncate">
-                    {offer.dropoffAddress}, {offer.dropoffArea}
-                  </p>
-                </div>
+                <p className="font-medium text-[#545454] dark:text-neutral-300 truncate">
+                  {offer.dropoffAddress}, {offer.dropoffArea}
+                </p>
               </div>
             </div>
           </div>
 
-          {/* Full-width Black Match CTA */}
+          {/* Vibrant Uber Eats Green Accept Button */}
           <button
             type="button"
             disabled={matchingId === offer.id}
             onClick={() => handleAction(offer)}
-            className="w-full h-12 rounded-xl text-[16px] font-semibold text-white bg-black dark:bg-[#276EF1] hover:bg-neutral-800 dark:hover:bg-[#1E5CD4] transition-all active:scale-[0.98] disabled:opacity-75 tabular-nums"
+            className="w-full h-12 rounded-xl text-[16px] font-bold text-white bg-[#06C167] hover:bg-[#05AD5C] transition-all active:scale-[0.98] disabled:opacity-75 tabular-nums"
           >
-            {matchingId === offer.id ? `Matching... (${matchingSecLeft}s)` : 'Match'}
+            {matchingId === offer.id ? `Matching... (${matchingSecLeft}s)` : 'Accept'}
           </button>
         </div>
       </div>
     );
   }
 
+  // Normal Exclusive Ride Card (UberX / Comfort / UberXL / Uber Pet / Intercity)
   return (
     <div className="bg-white dark:bg-[#141416] rounded-2xl shadow-2xl border border-black/10 dark:border-white/10 overflow-hidden w-full">
       {/* Countdown Progress Strip */}
@@ -461,53 +572,36 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
               {renderServiceIcon(offer, 'w-3.5 h-3.5')}
               {offer.serviceName}
             </span>
+            <span className="text-[13px] font-semibold text-[#276EF1] dark:text-[#7AB0FF]">
+              Exclusive
+            </span>
             {offer.paymentMethod === 'cash' && (
-              <span className="inline-flex items-center gap-1 bg-[#E6F4EA] dark:bg-emerald-950/70 text-[#05944F] text-[12px] font-extrabold px-2.5 py-1 rounded-md">
+              <span className="inline-flex items-center gap-1 text-[#05944F] text-[12px] font-extrabold">
                 <Banknote className="w-3.5 h-3.5" />
                 Cash · Metered
               </span>
             )}
-            {offer.merchantName && (
-              <span className="inline-flex items-center gap-1 bg-[#FFF3D6] dark:bg-amber-950/60 text-[#B45309] dark:text-amber-300 text-[12px] font-bold px-2.5 py-1 rounded-md">
-                <Store className="w-3.5 h-3.5" />
-                {offer.merchantName}
-                {offer.merchantCategory === 'grocery'
-                  ? ' · Shop'
-                  : offer.merchantCategory === 'pharmacy'
-                  ? ' · Pharmacy'
-                  : ''}
-              </span>
-            )}
-            {offer.requiresAgeCheck && (
-              <span className="inline-flex items-center gap-1 bg-[#FEECEB] dark:bg-red-950/60 text-[#E11900] dark:text-red-300 text-[11.5px] font-bold px-2 py-1 rounded-md">
-                <ShieldAlert className="w-3.5 h-3.5" />
-                Challenge 25
-              </span>
-            )}
             {offer.isIntercity && (
-              <span className="inline-flex items-center bg-[#F3E8FF] dark:bg-purple-950/60 text-[#7A1C79] dark:text-purple-300 text-[12px] font-bold px-2.5 py-1 rounded-md">
-                Out of City
+              <span className="text-[12px] font-bold text-[#7A1C79] dark:text-purple-300">
+                · Out of City
               </span>
             )}
             {(offer.tripMinutes >= 30 || offer.tripMiles >= 20) && (
-              <span className="inline-flex items-center bg-[#FEF3C7] dark:bg-amber-950/60 text-[#B45309] dark:text-amber-300 text-[12px] font-bold px-2.5 py-1 rounded-md">
-                Long Trip · {offer.tripMinutes}m
+              <span className="text-[12px] font-bold text-[#B45309] dark:text-amber-300">
+                · Long Trip ({offer.tripMinutes}m)
               </span>
             )}
             {offer.stopAddress && (
-              <span className="inline-flex items-center bg-[#FEF3C7] dark:bg-amber-950/60 text-[#B45309] dark:text-amber-300 text-[12px] font-bold px-2.5 py-1 rounded-md">
-                Multi-Stop
+              <span className="text-[12px] font-bold text-[#B45309] dark:text-amber-300">
+                · Multi-Stop
               </span>
             )}
-            <span className="inline-flex items-center bg-[#E8F0FE] dark:bg-[#276EF1]/20 text-[#276EF1] dark:text-[#7AB0FF] text-[13px] font-semibold px-2.5 py-1 rounded-md">
-              Exclusive
-            </span>
           </div>
 
           <button
             type="button"
             onClick={() => onDecline(offer)}
-            className="w-10 h-10 rounded-xl bg-[#EEEEEE] dark:bg-white/10 hover:bg-[#E2E2E2] dark:hover:bg-white/15 active:scale-95 flex items-center justify-center transition-all shrink-0"
+            className="w-11 h-11 rounded-xl bg-[#EEEEEE] dark:bg-white/10 hover:bg-[#E2E2E2] dark:hover:bg-white/15 active:scale-95 flex items-center justify-center transition-all shrink-0"
             aria-label="Decline request"
           >
             <X className="w-5 h-5 text-black dark:text-white" />
@@ -526,30 +620,31 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
               offer.pickupMiles <= (tripFilter?.maxPickupMiles ?? 99) &&
               offer.rating >= (tripFilter?.minRiderRating ?? 0));
           return (
-            <div className="mt-1.5 flex items-baseline gap-2 flex-wrap">
-              <span className="text-[38px] leading-tight font-extrabold tracking-tight text-black dark:text-white tabular-nums">
+            <div className="mt-1.5 flex items-baseline gap-2.5 flex-wrap">
+              <span className="text-[40px] leading-tight font-extrabold tracking-tight text-black dark:text-white tabular-nums">
                 £{offer.fare.toFixed(2)}
               </span>
-              <span className="px-2 py-0.5 rounded-md bg-[#E6F4EA] dark:bg-emerald-950/60 text-[#05944F] text-[12px] font-bold tabular-nums">
+              <span className="text-[13px] font-bold text-[#05944F] tabular-nums">
                 £{perHr.toFixed(0)}/hr est.
               </span>
               <span
-                className={`px-2 py-0.5 rounded-md text-[12px] font-bold tabular-nums ${
+                className={`text-[13px] font-bold tabular-nums ${
                   filterActive && !meetsFilter
-                    ? 'bg-[#FFF3D6] dark:bg-amber-950/60 text-[#B45309] dark:text-amber-300'
-                    : 'bg-[#F3F3F3] dark:bg-white/10 text-black dark:text-white'
+                    ? 'text-[#B45309] dark:text-amber-300'
+                    : 'text-[#545454] dark:text-neutral-300'
                 }`}
               >
-                £{perMi.toFixed(2)}/mi{filterActive ? (meetsFilter ? ' · Matches Target' : ' · Below Target') : ''}
+                · £{perMi.toFixed(2)}/mi
+                {filterActive ? (meetsFilter ? ' · Matches Target' : ' · Below Target') : ''}
               </span>
               {offer.surgeBonus && (
                 <span className="text-[13px] font-semibold text-[#7A1C79] dark:text-[#E879F9] tabular-nums">
-                  Includes +£{offer.surgeBonus.toFixed(2)} {offer.surgeLockedBonus ? 'locked surge' : 'surge'}
+                  · +£{offer.surgeBonus.toFixed(2)} {offer.surgeLockedBonus ? 'locked surge' : 'surge'}
                 </span>
               )}
               {offer.boostBonus && (
-                <span className="px-2 py-0.5 rounded-md bg-[#E8F0FE] dark:bg-[#276EF1]/20 text-[#276EF1] text-[12px] font-bold tabular-nums">
-                  +£{offer.boostBonus.toFixed(2)} Boost+
+                <span className="text-[12.5px] font-bold text-[#276EF1] tabular-nums">
+                  · +£{offer.boostBonus.toFixed(2)} Boost+
                 </span>
               )}
             </div>
@@ -557,15 +652,15 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
         })()}
 
         {/* Rider Rating + UK Extras */}
-        <div className="mt-1 mb-3 flex items-center gap-2.5 flex-wrap">
-          <span className="inline-flex items-center gap-1 bg-[#F3F3F3] dark:bg-white/10 text-black dark:text-white text-[13px] font-semibold px-2 py-0.5 rounded-md tabular-nums">
+        <div className="mt-1 mb-3 flex items-center gap-2 flex-wrap text-[13px]">
+          <span className="inline-flex items-center gap-1 font-bold text-black dark:text-white tabular-nums">
             <Star className="w-3.5 h-3.5 fill-current" />
             {offer.rating.toFixed(2)}
           </span>
-          {(offer.pinCode || offer.surchargeLabel || offer.intercityCorridor || offer.eatsOrderCode || offer.ulezStatus) && (
-            <span className="text-[12px] font-medium text-[#545454] dark:text-neutral-400">
+          {(offer.pinCode || offer.surchargeLabel || offer.intercityCorridor || offer.ulezStatus) && (
+            <span className="text-[12.5px] font-medium text-[#545454] dark:text-neutral-400">
+              ·{' '}
               {[
-                offer.eatsOrderCode ?? null,
                 offer.intercityCorridor ?? null,
                 offer.surchargeLabel && offer.surchargeAmount
                   ? `${offer.surchargeLabel} £${offer.surchargeAmount.toFixed(2)}`

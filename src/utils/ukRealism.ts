@@ -3,10 +3,13 @@ import {
   CompletedTrip,
   Coordinates,
   EatsMerchantCategory,
+  EventPhase,
+  EventSportType,
   ExpenseEntry,
   PeakTimeSlotId,
   PeakTimeWindow,
   SurgeZone,
+  UKLiveEvent,
   UKWeatherCondition,
 } from '../types/driver';
 import { haversineMiles } from './localDispatch';
@@ -504,20 +507,682 @@ export function getStickySurgeAtCoords(
   driverCoords: Coordinates,
   surgeZones: SurgeZone[]
 ): { zoneLabel: string; bonusAmount: number } | null {
+  let best: { zoneLabel: string; bonusAmount: number } | null = null;
   for (const zone of surgeZones) {
-    if (zone.kind !== 'surge') continue;
+    if (zone.kind !== 'surge' && zone.kind !== 'event') continue;
     const distPx = Math.hypot(zone.coords.x - driverCoords.x, zone.coords.y - driverCoords.y);
     if (distPx <= Math.max(18, zone.radius * 0.85)) {
-      const numeric = parseFloat(zone.label.replace(/[^0-9.]/g, ''));
+      const numeric =
+        zone.kind === 'event' && typeof zone.eventSurgeGbp === 'number'
+          ? zone.eventSurgeGbp
+          : parseFloat(zone.label.replace(/[^0-9.]/g, ''));
       if (Number.isFinite(numeric) && numeric > 0) {
-        return {
-          zoneLabel: zone.label,
-          bonusAmount: Number(numeric.toFixed(2)),
-        };
+        if (!best || numeric > best.bonusAmount) {
+          best = {
+            zoneLabel: zone.label,
+            bonusAmount: Number(numeric.toFixed(2)),
+          };
+        }
       }
     }
   }
-  return null;
+  return best;
+}
+
+interface UKEventVenueTemplate {
+  id: string;
+  sport: EventSportType;
+  title: string;
+  venue: string;
+  city: string;
+  area: string;
+  lat: number;
+  lng: number;
+  attendance: number;
+  phase: EventPhase;
+  timeLabel: string;
+  kickoutMinutes: number;
+  surgeMinGbp: number;
+  surgeMaxGbp: number;
+  surgeBonusGbp: number;
+  surgeMultiplier: number;
+  pickupZoneHint: string;
+  reserveCount: number;
+}
+
+const UK_EVENT_VENUES: UKEventVenueTemplate[] = [
+  {
+    id: 'evt-emirates',
+    sport: 'football',
+    title: 'Premier League · Arsenal vs Chelsea',
+    venue: 'Emirates Stadium',
+    city: 'London',
+    area: 'Holloway N7',
+    lat: 51.5549,
+    lng: -0.1084,
+    attendance: 60700,
+    phase: 'full_time_surge',
+    timeLabel: 'Full-time kick-out · Next 12 min',
+    kickoutMinutes: 12,
+    surgeMinGbp: 10,
+    surgeMaxGbp: 18,
+    surgeBonusGbp: 14.0,
+    surgeMultiplier: 1.9,
+    pickupZoneHint: 'Matchday Zone B · Holloway Rd',
+    reserveCount: 4,
+  },
+  {
+    id: 'evt-lords',
+    sport: 'cricket',
+    title: 'The Hundred · London Spirit vs Oval Invincibles',
+    venue: "Lord's Cricket Ground",
+    city: 'London',
+    area: "St John's Wood NW8",
+    lat: 51.5294,
+    lng: -0.1727,
+    attendance: 31100,
+    phase: 'live',
+    timeLabel: 'Final overs · Stumps in 25 min',
+    kickoutMinutes: 25,
+    surgeMinGbp: 8,
+    surgeMaxGbp: 14,
+    surgeBonusGbp: 11.0,
+    surgeMultiplier: 1.65,
+    pickupZoneHint: 'North Gate PHV Bay · Wellington Rd',
+    reserveCount: 3,
+  },
+  {
+    id: 'evt-oval',
+    sport: 'cricket',
+    title: 'T20 Blast · Surrey vs Middlesex',
+    venue: 'The Kia Oval',
+    city: 'London',
+    area: 'Kennington SE11',
+    lat: 51.4837,
+    lng: -0.1149,
+    attendance: 27500,
+    phase: 'pre_match',
+    timeLabel: 'First ball in 40 min · Arrivals wave',
+    kickoutMinutes: 40,
+    surgeMinGbp: 7,
+    surgeMaxGbp: 12,
+    surgeBonusGbp: 9.0,
+    surgeMultiplier: 1.5,
+    pickupZoneHint: 'Harleyford St Pavilion Drop-off',
+    reserveCount: 3,
+  },
+  {
+    id: 'evt-wembley',
+    sport: 'football',
+    title: 'Cup Semi-Final · England Matchday',
+    venue: 'Wembley Stadium',
+    city: 'London',
+    area: 'Wembley Park HA9',
+    lat: 51.556,
+    lng: -0.2795,
+    attendance: 90000,
+    phase: 'full_time_surge',
+    timeLabel: 'Full-time surge · 90k dispersal',
+    kickoutMinutes: 8,
+    surgeMinGbp: 14,
+    surgeMaxGbp: 24,
+    surgeBonusGbp: 18.0,
+    surgeMultiplier: 2.2,
+    pickupZoneHint: 'Uber Red Zone · Pink Parking Deck',
+    reserveCount: 4,
+  },
+  {
+    id: 'evt-twickenham',
+    sport: 'rugby',
+    title: 'Six Nations · England vs Ireland',
+    venue: 'Allianz Stadium Twickenham',
+    city: 'London',
+    area: 'Twickenham TW2',
+    lat: 51.456,
+    lng: -0.3415,
+    attendance: 82000,
+    phase: 'live',
+    timeLabel: 'Second half · Full-time in 30 min',
+    kickoutMinutes: 30,
+    surgeMinGbp: 11,
+    surgeMaxGbp: 19,
+    surgeBonusGbp: 14.5,
+    surgeMultiplier: 1.95,
+    pickupZoneHint: 'Rugby Rd South Stand Rank',
+    reserveCount: 3,
+  },
+  {
+    id: 'evt-o2',
+    sport: 'boxing',
+    title: 'Championship Boxing · Main Event Fight Night',
+    venue: 'The O2 Arena',
+    city: 'London',
+    area: 'Greenwich Peninsula SE10',
+    lat: 51.503,
+    lng: 0.0032,
+    attendance: 20000,
+    phase: 'full_time_surge',
+    timeLabel: 'Final bell · Encore kick-out',
+    kickoutMinutes: 10,
+    surgeMinGbp: 11,
+    surgeMaxGbp: 18,
+    surgeBonusGbp: 15.0,
+    surgeMultiplier: 1.9,
+    pickupZoneHint: 'Uber Pick-up Zone · Car Park 1',
+    reserveCount: 3,
+  },
+  {
+    id: 'evt-wimbledon',
+    sport: 'tennis',
+    title: 'Centre Court · Evening Show Session',
+    venue: 'All England Club Wimbledon',
+    city: 'London',
+    area: 'Wimbledon SW19',
+    lat: 51.4343,
+    lng: -0.2145,
+    attendance: 15000,
+    phase: 'pre_match',
+    timeLabel: 'Evening gates closing in 35 min',
+    kickoutMinutes: 35,
+    surgeMinGbp: 9,
+    surgeMaxGbp: 16,
+    surgeBonusGbp: 12.0,
+    surgeMultiplier: 1.75,
+    pickupZoneHint: 'Church Rd Official PHV Zone',
+    reserveCount: 3,
+  },
+  {
+    id: 'evt-old-trafford',
+    sport: 'football',
+    title: 'Premier League · Man Utd vs Liverpool',
+    venue: 'Old Trafford',
+    city: 'Manchester',
+    area: 'Trafford Park M16',
+    lat: 53.4631,
+    lng: -2.2913,
+    attendance: 74300,
+    phase: 'full_time_surge',
+    timeLabel: 'Full-time kick-out · Next 14 min',
+    kickoutMinutes: 14,
+    surgeMinGbp: 11,
+    surgeMaxGbp: 19,
+    surgeBonusGbp: 15.0,
+    surgeMultiplier: 2.0,
+    pickupZoneHint: 'Wharfside Way Matchday Bay',
+    reserveCount: 4,
+  },
+  {
+    id: 'evt-ot-cricket',
+    sport: 'cricket',
+    title: 'Test Match · England vs Australia',
+    venue: 'Emirates Old Trafford Cricket',
+    city: 'Manchester',
+    area: 'Stretford M16',
+    lat: 53.4563,
+    lng: -2.2869,
+    attendance: 26000,
+    phase: 'live',
+    timeLabel: 'Evening session · Stumps in 28 min',
+    kickoutMinutes: 28,
+    surgeMinGbp: 8,
+    surgeMaxGbp: 14,
+    surgeBonusGbp: 10.5,
+    surgeMultiplier: 1.65,
+    pickupZoneHint: 'Talbot Rd Brian Statham Gate',
+    reserveCount: 3,
+  },
+  {
+    id: 'evt-cooplive',
+    sport: 'concert',
+    title: 'Arena World Tour · Sold-Out Concert',
+    venue: 'Co-op Live Arena',
+    city: 'Manchester',
+    area: 'Etihad Campus M11',
+    lat: 53.486,
+    lng: -2.1992,
+    attendance: 23500,
+    phase: 'full_time_surge',
+    timeLabel: 'Encore finishing · Next 15 min',
+    kickoutMinutes: 15,
+    surgeMinGbp: 10,
+    surgeMaxGbp: 17,
+    surgeBonusGbp: 13.5,
+    surgeMultiplier: 1.85,
+    pickupZoneHint: 'Alan Turing Way Green Zone',
+    reserveCount: 3,
+  },
+  {
+    id: 'evt-edgbaston',
+    sport: 'cricket',
+    title: 'Vitality Blast Finals Day · Cricket',
+    venue: 'Edgbaston Stadium',
+    city: 'Birmingham',
+    area: 'Edgbaston B5',
+    lat: 52.4558,
+    lng: -1.9026,
+    attendance: 25000,
+    phase: 'full_time_surge',
+    timeLabel: 'Final presentation · Dispersal active',
+    kickoutMinutes: 10,
+    surgeMinGbp: 9,
+    surgeMaxGbp: 15,
+    surgeBonusGbp: 12.0,
+    surgeMultiplier: 1.75,
+    pickupZoneHint: 'Pershore Rd Main Gate PHV Zone',
+    reserveCount: 3,
+  },
+  {
+    id: 'evt-villa-park',
+    sport: 'football',
+    title: 'Premier League · Aston Villa vs Newcastle',
+    venue: 'Villa Park',
+    city: 'Birmingham',
+    area: 'Aston B6',
+    lat: 52.5092,
+    lng: -1.8848,
+    attendance: 42600,
+    phase: 'live',
+    timeLabel: '80th minute · Kick-out in 18 min',
+    kickoutMinutes: 18,
+    surgeMinGbp: 9,
+    surgeMaxGbp: 16,
+    surgeBonusGbp: 12.5,
+    surgeMultiplier: 1.8,
+    pickupZoneHint: 'Trinity Rd Coach & Uber Bay',
+    reserveCount: 3,
+  },
+  {
+    id: 'evt-anfield',
+    sport: 'football',
+    title: 'Champions Night · Anfield Fixture',
+    venue: 'Anfield Stadium',
+    city: 'Liverpool',
+    area: 'Anfield L4',
+    lat: 53.4308,
+    lng: -2.9608,
+    attendance: 61200,
+    phase: 'full_time_surge',
+    timeLabel: 'Full-time surge · Next 12 min',
+    kickoutMinutes: 12,
+    surgeMinGbp: 10,
+    surgeMaxGbp: 18,
+    surgeBonusGbp: 14.0,
+    surgeMultiplier: 1.9,
+    pickupZoneHint: 'Uttings Ave Matchday Pickup',
+    reserveCount: 3,
+  },
+  {
+    id: 'evt-headingley',
+    sport: 'cricket',
+    title: 'ODI Series · Yorkshire vs India A',
+    venue: 'Headingley Cricket Ground',
+    city: 'Leeds',
+    area: 'Headingley LS6',
+    lat: 53.8177,
+    lng: -1.5822,
+    attendance: 18350,
+    phase: 'live',
+    timeLabel: 'Death overs · Finish in 22 min',
+    kickoutMinutes: 22,
+    surgeMinGbp: 7,
+    surgeMaxGbp: 13,
+    surgeBonusGbp: 9.5,
+    surgeMultiplier: 1.6,
+    pickupZoneHint: 'St Michael’s Ln Gate B',
+    reserveCount: 3,
+  },
+  {
+    id: 'evt-elland-road',
+    sport: 'football',
+    title: 'Matchday · Leeds United Under the Lights',
+    venue: 'Elland Road',
+    city: 'Leeds',
+    area: 'Beeston LS11',
+    lat: 53.7778,
+    lng: -1.5721,
+    attendance: 37600,
+    phase: 'full_time_surge',
+    timeLabel: 'Full-time kick-out · Next 15 min',
+    kickoutMinutes: 15,
+    surgeMinGbp: 8,
+    surgeMaxGbp: 15,
+    surgeBonusGbp: 11.5,
+    surgeMultiplier: 1.75,
+    pickupZoneHint: 'Lowfields Rd Designated Bay',
+    reserveCount: 3,
+  },
+  {
+    id: 'evt-trent-bridge',
+    sport: 'cricket',
+    title: 'County T20 · Notts Outlaws vs Bears',
+    venue: 'Trent Bridge',
+    city: 'Nottingham',
+    area: 'West Bridgford NG2',
+    lat: 52.9369,
+    lng: -1.1322,
+    attendance: 17500,
+    phase: 'live',
+    timeLabel: 'Final 5 overs · Stumps in 20 min',
+    kickoutMinutes: 20,
+    surgeMinGbp: 7,
+    surgeMaxGbp: 12,
+    surgeBonusGbp: 9.0,
+    surgeMultiplier: 1.55,
+    pickupZoneHint: 'Bridgford Rd Radcliffe Gate',
+    reserveCount: 3,
+  },
+  {
+    id: 'evt-principality',
+    sport: 'rugby',
+    title: 'Autumn Nations · Wales vs South Africa',
+    venue: 'Principality Stadium',
+    city: 'Cardiff',
+    area: 'City Centre CF10',
+    lat: 51.4782,
+    lng: -3.1826,
+    attendance: 73900,
+    phase: 'full_time_surge',
+    timeLabel: 'Full-time kick-out · Road closures active',
+    kickoutMinutes: 10,
+    surgeMinGbp: 10,
+    surgeMaxGbp: 17,
+    surgeBonusGbp: 13.5,
+    surgeMultiplier: 1.85,
+    pickupZoneHint: 'Central Square South Taxi Bay',
+    reserveCount: 3,
+  },
+  {
+    id: 'evt-murrayfield',
+    sport: 'rugby',
+    title: 'International Rugby · Scotland Home Test',
+    venue: 'Scottish Gas Murrayfield',
+    city: 'Edinburgh',
+    area: 'Roseburn EH12',
+    lat: 55.9422,
+    lng: -3.2409,
+    attendance: 67100,
+    phase: 'live',
+    timeLabel: 'Second half · Finish in 26 min',
+    kickoutMinutes: 26,
+    surgeMinGbp: 9,
+    surgeMaxGbp: 16,
+    surgeBonusGbp: 12.5,
+    surgeMultiplier: 1.8,
+    pickupZoneHint: 'Corstorphine Rd West Bay',
+    reserveCount: 3,
+  },
+  {
+    id: 'evt-ovo-hydro',
+    sport: 'concert',
+    title: 'Live Arena Concert · Headliner Night',
+    venue: 'OVO Hydro',
+    city: 'Glasgow',
+    area: 'Finnieston G3',
+    lat: 55.8602,
+    lng: -4.2854,
+    attendance: 14300,
+    phase: 'full_time_surge',
+    timeLabel: 'Show ending · Next 14 min',
+    kickoutMinutes: 14,
+    surgeMinGbp: 8,
+    surgeMaxGbp: 14,
+    surgeBonusGbp: 11.0,
+    surgeMultiplier: 1.65,
+    pickupZoneHint: 'Stobcross Rd Pick-up Loop',
+    reserveCount: 3,
+  },
+];
+
+export function getEventSportLabel(sport: EventSportType): string {
+  switch (sport) {
+    case 'football':
+      return 'Football';
+    case 'cricket':
+      return 'Cricket';
+    case 'rugby':
+      return 'Rugby';
+    case 'concert':
+      return 'Concert';
+    case 'boxing':
+      return 'Boxing';
+    case 'tennis':
+      return 'Tennis';
+  }
+}
+
+export function getEventPhaseLabel(phase: EventPhase): string {
+  switch (phase) {
+    case 'full_time_surge':
+      return 'Kick-out surge';
+    case 'live':
+      return 'Ending soon';
+    case 'pre_match':
+      return 'Pre-event rush';
+  }
+}
+
+function offsetLatLngLocal(lat: number, lng: number, miles: number, bearingDeg: number) {
+  const rad = (bearingDeg * Math.PI) / 180;
+  const dLat = (miles * Math.cos(rad)) / 69.0;
+  const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+  const dLng = (miles * Math.sin(rad)) / (69.0 * cosLat);
+  return { lat: lat + dLat, lng: lng + dLng };
+}
+
+export function createNearbyCustomEvent(
+  sport: EventSportType,
+  driverCoords: Coordinates,
+  localCity: string,
+  seed = Date.now()
+): UKLiveEvent {
+  const ll = mapToLatLng(driverCoords);
+  const cleanCity = (localCity || 'Local').split(',')[0].trim();
+  const bearingMap: Record<EventSportType, number> = {
+    football: 42,
+    cricket: 138,
+    concert: 225,
+    boxing: 305,
+    rugby: 88,
+    tennis: 192,
+  };
+  const distMiles = Number((1.3 + ((seed % 7) * 0.22)).toFixed(1));
+  const pos = offsetLatLngLocal(ll.lat, ll.lng, distMiles, (bearingMap[sport] + (seed % 35)) % 360);
+
+  const presets: Record<
+    EventSportType,
+    { title: string; venue: string; attendance: number; surgeBonusGbp: number; mult: number; bay: string }
+  > = {
+    football: {
+      title: `Matchday Fixture · ${cleanCity} FC Live`,
+      venue: `${cleanCity} Stadium`,
+      attendance: 38400,
+      surgeBonusGbp: 14.0,
+      mult: 1.9,
+      bay: 'North Stand Matchday PHV Zone',
+    },
+    cricket: {
+      title: `T20 Evening Match · ${cleanCity} Cricket`,
+      venue: `${cleanCity} County Cricket Ground`,
+      attendance: 21500,
+      surgeBonusGbp: 11.5,
+      mult: 1.7,
+      bay: 'Pavilion Gate Uber Pick-up Bay',
+    },
+    rugby: {
+      title: `Derby Match · ${cleanCity} Rugby`,
+      venue: `${cleanCity} Rugby Ground`,
+      attendance: 28900,
+      surgeBonusGbp: 12.5,
+      mult: 1.8,
+      bay: 'West Terrace Express Rank',
+    },
+    concert: {
+      title: `Sold-Out Arena Tour · ${cleanCity}`,
+      venue: `${cleanCity} Live Arena`,
+      attendance: 19200,
+      surgeBonusGbp: 15.0,
+      mult: 1.95,
+      bay: 'Arena Plaza Zone A',
+    },
+    boxing: {
+      title: `Title Fight Night · ${cleanCity} Boxing`,
+      venue: `${cleanCity} Fight Arena`,
+      attendance: 16400,
+      surgeBonusGbp: 16.0,
+      mult: 2.0,
+      bay: 'Main Concourse Pick-up Loop',
+    },
+    tennis: {
+      title: `Championship Evening Session`,
+      venue: `${cleanCity} Tennis Centre`,
+      attendance: 12800,
+      surgeBonusGbp: 10.5,
+      mult: 1.65,
+      bay: 'South Court Official Drop-off',
+    },
+  };
+
+  const p = presets[sport];
+  return {
+    id: `evt-live-${sport}-${seed}`,
+    sport,
+    title: p.title,
+    venue: p.venue,
+    city: cleanCity,
+    area: `${cleanCity} Event Zone`,
+    coords: clampMapCoords(projectLatLngToMap(pos.lat, pos.lng)),
+    attendance: p.attendance,
+    phase: 'full_time_surge',
+    timeLabel: 'Full-time surge active now',
+    kickoutMinutes: 10,
+    surgeMinGbp: Math.max(6, p.surgeBonusGbp - 3),
+    surgeMaxGbp: p.surgeBonusGbp + 5,
+    surgeBonusGbp: p.surgeBonusGbp,
+    surgeMultiplier: p.mult,
+    pickupZoneHint: p.bay,
+    reserveCount: 3,
+    distanceMiles: distMiles,
+    isCustom: true,
+  };
+}
+
+export function getLiveUKEventsNear(
+  driverCoords: Coordinates,
+  localCity: string,
+  customEvents: UKLiveEvent[] = []
+): UKLiveEvent[] {
+  const ll = mapToLatLng(driverCoords);
+  const cleanCity = (localCity || 'London').split(',')[0].trim();
+
+  const mappedCurated: UKLiveEvent[] = UK_EVENT_VENUES.map((v) => {
+    const dist = Number(haversineMiles(ll.lat, ll.lng, v.lat, v.lng).toFixed(1));
+    return {
+      id: v.id,
+      sport: v.sport,
+      title: v.title,
+      venue: v.venue,
+      city: v.city,
+      area: v.area,
+      coords: clampMapCoords(projectLatLngToMap(v.lat, v.lng)),
+      attendance: v.attendance,
+      phase: v.phase,
+      timeLabel: v.timeLabel,
+      kickoutMinutes: v.kickoutMinutes,
+      surgeMinGbp: v.surgeMinGbp,
+      surgeMaxGbp: v.surgeMaxGbp,
+      surgeBonusGbp: v.surgeBonusGbp,
+      surgeMultiplier: v.surgeMultiplier,
+      pickupZoneHint: v.pickupZoneHint,
+      reserveCount: v.reserveCount,
+      distanceMiles: dist,
+    };
+  }).sort((a, b) => (a.distanceMiles ?? 999) - (b.distanceMiles ?? 999));
+
+  const mappedCustom = customEvents.map((ev) => {
+    const evLL = mapToLatLng(ev.coords);
+    return {
+      ...ev,
+      distanceMiles: Number(haversineMiles(ll.lat, ll.lng, evLL.lat, evLL.lng).toFixed(1)),
+    };
+  });
+
+  // Ensure drivers outside major stadium cores still get realistic local football & cricket surges nearby
+  const nearestCuratedDist = mappedCurated[0]?.distanceMiles ?? 999;
+  const syntheticLocal: UKLiveEvent[] = [];
+  if (nearestCuratedDist > 12) {
+    const cityKey = cleanCity.toLowerCase().replace(/[^a-z0-9]/g, '') || 'local';
+    if (!mappedCustom.some((e) => e.sport === 'football')) {
+      const fb = createNearbyCustomEvent('football', driverCoords, cleanCity, 101);
+      syntheticLocal.push({ ...fb, id: `evt-local-${cityKey}-football`, isCustom: false });
+    }
+    if (!mappedCustom.some((e) => e.sport === 'cricket')) {
+      const cr = createNearbyCustomEvent('cricket', driverCoords, cleanCity, 202);
+      syntheticLocal.push({
+        ...cr,
+        id: `evt-local-${cityKey}-cricket`,
+        phase: 'live',
+        timeLabel: 'Final overs · Stumps in 24 min',
+        kickoutMinutes: 24,
+        isCustom: false,
+      });
+    }
+    if (!mappedCustom.some((e) => e.sport === 'concert')) {
+      const cc = createNearbyCustomEvent('concert', driverCoords, cleanCity, 303);
+      syntheticLocal.push({
+        ...cc,
+        id: `evt-local-${cityKey}-concert`,
+        phase: 'pre_match',
+        timeLabel: 'Doors closing in 35 min',
+        kickoutMinutes: 35,
+        isCustom: false,
+      });
+    }
+  }
+
+  return [...mappedCustom, ...syntheticLocal, ...mappedCurated];
+}
+
+export function buildEventSurgeZones(
+  events: UKLiveEvent[],
+  activeEventId: string | null
+): SurgeZone[] {
+  // Show active event + closest 10 events across the UK map so pins stay readable
+  const selected: UKLiveEvent[] = [];
+  const seen = new Set<string>();
+
+  if (activeEventId) {
+    const found = events.find((e) => e.id === activeEventId);
+    if (found) {
+      selected.push(found);
+      seen.add(found.id);
+    }
+  }
+
+  for (const ev of events) {
+    if (seen.has(ev.id)) continue;
+    if (selected.length >= 10) break;
+    selected.push(ev);
+    seen.add(ev.id);
+  }
+
+  return selected.map((ev) => ({
+    id: `sz-${ev.id}`,
+    label: `${getEventSportLabel(ev.sport)} +£${Math.round(ev.surgeBonusGbp)}`,
+    kind: 'event',
+    coords: ev.coords,
+    intensity:
+      ev.id === activeEventId || ev.phase === 'full_time_surge'
+        ? 'high'
+        : ev.phase === 'live'
+        ? 'medium'
+        : 'low',
+    radius: ev.id === activeEventId ? 68 : ev.phase === 'full_time_surge' ? 56 : 44,
+    eventId: ev.id,
+    eventSport: ev.sport,
+    eventSurgeGbp: ev.surgeBonusGbp,
+    subtitle: `${ev.venue} · ${ev.timeLabel}`,
+    isActiveEvent: ev.id === activeEventId,
+  }));
 }
 
 export interface UKRapidCharger {

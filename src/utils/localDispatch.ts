@@ -6,6 +6,7 @@ import {
   ReserveCategory,
   ReserveTrip,
   TripOffer,
+  UKLiveEvent,
 } from '../types/driver';
 import {
   clampMapCoords,
@@ -15,7 +16,7 @@ import {
   UK_AIRPORT_MAP_PINS,
   UK_CITIES,
 } from './ukGeo';
-import { detectUKZoneSurcharge, getUKTaxiMeterRates } from './ukRealism';
+import { detectUKZoneSurcharge, getEventSportLabel, getUKTaxiMeterRates } from './ukRealism';
 
 export type ServicePrefsInput = Pick<
   DriverPreferences,
@@ -514,6 +515,8 @@ interface LocalOfferOptions {
   destination?: DestinationConfig | null;
   isEV?: boolean;
   acceptCashJobs?: boolean;
+  activeEvent?: UKLiveEvent | null;
+  forceEventPickup?: boolean;
 }
 
 export function generateLocalTripOffer({
@@ -532,6 +535,8 @@ export function generateLocalTripOffer({
   destination,
   isEV = false,
   acceptCashJobs = true,
+  activeEvent = null,
+  forceEventPickup = false,
 }: LocalOfferOptions): TripOffer {
   const baseLatLng = realLatLng ?? mapToLatLng(anchorCoords);
   const currentLat = baseLatLng.lat;
@@ -587,8 +592,19 @@ export function generateLocalTripOffer({
   const airportPin = airportQueueCode
     ? UK_AIRPORT_MAP_PINS.find((ap) => ap.code === airportQueueCode)
     : undefined;
+  const applyEventSurge =
+    Boolean(activeEvent) &&
+    !airportPin &&
+    !isDelivery &&
+    (forceEventPickup || seedIndex % 4 !== 0);
 
-  if (airportPin && !isDelivery) {
+  if (applyEventSurge && activeEvent) {
+    const evLL = mapToLatLng(activeEvent.coords);
+    pickupLat = evLL.lat;
+    pickupLng = evLL.lng;
+    pickupAddress = `${activeEvent.venue} · ${activeEvent.pickupZoneHint}`;
+    pickupArea = `${activeEvent.area} · ${getEventSportLabel(activeEvent.sport)} Event`;
+  } else if (airportPin && !isDelivery) {
     const apLL = mapToLatLng(airportPin.coords);
     pickupLat = apLL.lat;
     pickupLng = apLL.lng;
@@ -864,13 +880,22 @@ export function generateLocalTripOffer({
   const surchargeLabel = baseSurchargeLabel;
   const surchargeAmount = baseSurchargeAmount;
 
-  // Surge is rare (~13% rare high-paying spikes, unless driver explicitly locked a surge zone on the map)
+  // Surge is rare (~13% rare high-paying spikes, unless driver locked a surge zone or is working a live event surge)
   const generatedSurge = isRareHighRate
     ? isDelivery
       ? Number((1.85 + ((rateRoll * 10) % 2.4)).toFixed(2))
       : Number((3.25 + ((rateRoll * 100) % 5.5)).toFixed(2))
     : 0;
-  const effectiveSurge = Math.max(generatedSurge, surgeLockedBonus);
+  const eventSurgeAdd =
+    applyEventSurge && activeEvent
+      ? Number(
+          (
+            activeEvent.surgeMinGbp +
+            rateRoll * Math.max(1, activeEvent.surgeMaxGbp - activeEvent.surgeMinGbp)
+          ).toFixed(2)
+        )
+      : 0;
+  const effectiveSurge = Math.max(generatedSurge, surgeLockedBonus, eventSurgeAdd);
   const surgeBonus = effectiveSurge > 0 ? Number(effectiveSurge.toFixed(2)) : undefined;
 
   // Boost+ only applies selectively (~30% of trips inside active Boost zone) rather than every single offer
@@ -928,7 +953,9 @@ export function generateLocalTripOffer({
   const finalFare = isCashJob && meteredStartEst ? meteredStartEst : fare;
 
   const riderNote =
-    isDelivery && selectedMerchant
+    applyEventSurge && activeEvent
+      ? `Leaving ${activeEvent.venue} (${getEventSportLabel(activeEvent.sport)}) · Meeting at ${activeEvent.pickupZoneHint}.`
+      : isDelivery && selectedMerchant
       ? `Collect at ${selectedMerchant.name} (${eatsOrderCode}) · ${selectedMerchant.collectionHint}${
           selectedMerchant.requiresAgeCheck ? ' · Challenge 25 ID Check' : ''
         }`
@@ -986,7 +1013,12 @@ export function generateLocalTripOffer({
     stopAddress,
     stopCoords,
     riderNote,
-    expiresInSec: effectiveIsIntercity ? 20 : type === 'radar' ? 18 : 15,
+    eventId: applyEventSurge && activeEvent ? activeEvent.id : undefined,
+    eventTitle: applyEventSurge && activeEvent ? activeEvent.title : undefined,
+    eventSport: applyEventSurge && activeEvent ? activeEvent.sport : undefined,
+    eventVenue: applyEventSurge && activeEvent ? activeEvent.venue : undefined,
+    tripDirection: applyEventSurge && activeEvent ? 'from_venue' : undefined,
+    expiresInSec: effectiveIsIntercity ? 20 : applyEventSurge ? 18 : type === 'radar' ? 18 : 15,
   };
 }
 
@@ -1200,4 +1232,173 @@ export function generateLocalReserveTrips(
   }
 
   return results.sort((a, b) => a.scheduledAtMs - b.scheduledAtMs);
+}
+
+export function generateEventReserveTrips(
+  events: UKLiveEvent[],
+  anchorCoords: Coordinates,
+  startSeed = 0,
+  servicePrefs?: ServicePrefsInput
+): ReserveTrip[] {
+  const driverLL = mapToLatLng(anchorCoords);
+  const nowMs = Date.now();
+  const baseSlotMs = Math.ceil((nowMs + 35 * 60 * 1000) / (15 * 60 * 1000)) * (15 * 60 * 1000);
+
+  const servicePool: ReserveTrip['serviceName'][] = [];
+  if (!servicePrefs || servicePrefs.uberX) servicePool.push('Reserve · UberX');
+  if (!servicePrefs || servicePrefs.comfort) servicePool.push('Reserve · Comfort', 'Reserve · Executive');
+  if (servicePrefs?.uberXL) servicePool.push('Reserve · UberXL');
+  if (servicePool.length === 0) servicePool.push('Reserve · UberX');
+
+  const topEvents = events.slice(0, 6);
+  const results: ReserveTrip[] = [];
+
+  topEvents.forEach((ev, evIdx) => {
+    const evLL = mapToLatLng(ev.coords);
+    const cityPool = getCuratedCityPool(ev.city);
+    const perEventSlots = evIdx < 2 ? 3 : 2;
+
+    for (let slotIdx = 0; slotIdx < perEventSlots; slotIdx++) {
+      const seed = startSeed + evIdx * 11 + slotIdx * 3;
+      const isToVenue = ev.phase === 'pre_match' ? slotIdx !== 1 : slotIdx === 2;
+      const bearing = (evIdx * 67 + slotIdx * 118 + 35) % 360;
+      const tripMiles = Number((3.8 + ((seed % 5) * 1.65)).toFixed(1));
+      const tripMinutes = Math.max(14, Math.round(tripMiles * 2.55));
+      const remoteLL = offsetLatLng(evLL.lat, evLL.lng, tripMiles * 0.82, bearing);
+      const remoteCoords = clampMapCoords(projectLatLngToMap(remoteLL.lat, remoteLL.lng));
+      const remoteLabel = isToVenue
+        ? `${18 + ((seed * 13) % 140)} ${cityPool.streets[seed % cityPool.streets.length]}`
+        : cityPool.destinations[(seed + evIdx) % cityPool.destinations.length];
+
+      const pickupCoords = isToVenue ? remoteCoords : ev.coords;
+      const dropoffCoords = isToVenue ? ev.coords : remoteCoords;
+      const pickupLL = isToVenue ? remoteLL : evLL;
+      const pickupMiles = Number(
+        Math.max(0.5, Math.min(28, haversineMiles(driverLL.lat, driverLL.lng, pickupLL.lat, pickupLL.lng) * 1.22)).toFixed(1)
+      );
+      const pickupMinutes = Math.max(3, Math.round(pickupMiles * 2.4));
+
+      const offsetMinutes = isToVenue
+        ? slotIdx * 20
+        : Math.max(15, ev.kickoutMinutes + slotIdx * 15);
+      const scheduledAtMs = baseSlotMs + offsetMinutes * 60 * 1000;
+      const onlineByMs = scheduledAtMs - 35 * 60 * 1000;
+
+      const serviceName =
+        slotIdx === 0 && servicePool.includes('Reserve · UberXL')
+          ? 'Reserve · UberXL'
+          : slotIdx === 1 && servicePool.includes('Reserve · Comfort')
+          ? 'Reserve · Comfort'
+          : servicePool[seed % servicePool.length];
+
+      const reserveFee =
+        serviceName === 'Reserve · Executive'
+          ? 8.5
+          : serviceName === 'Reserve · UberXL'
+          ? 7.5
+          : serviceName === 'Reserve · Comfort'
+          ? 6.0
+          : 4.5;
+      const eventSurgeBonus = Number(
+        (ev.surgeBonusGbp * (isToVenue ? 0.65 : 1.0) + (slotIdx === 0 ? 1.5 : 0)).toFixed(2)
+      );
+      const perMile =
+        serviceName === 'Reserve · Executive'
+          ? 1.75
+          : serviceName === 'Reserve · UberXL'
+          ? 1.6
+          : serviceName === 'Reserve · Comfort'
+          ? 1.35
+          : 1.15;
+
+      const estimatedFare = Number(
+        Math.max(
+          18.5,
+          3.2 + tripMiles * perMile + tripMinutes * 0.16 + reserveFee + eventSurgeBonus
+        ).toFixed(2)
+      );
+
+      const sportLabel = getEventSportLabel(ev.sport);
+      const riderName = RIDER_NAMES[(seed + 4) % RIDER_NAMES.length];
+      const directionNote = isToVenue
+        ? `Pre-match drop-off for ${ev.title}`
+        : `Post-event pickup at ${ev.pickupZoneHint} (${sportLabel})`;
+
+      results.push({
+        id: `reserve-evt-${ev.id}-${slotIdx}-${startSeed}`,
+        category: 'event',
+        serviceName,
+        scheduledAtMs,
+        dayLabel: getReserveDayLabel(scheduledAtMs, nowMs),
+        timeLabel: formatHm(scheduledAtMs),
+        onlineByLabel: formatHm(onlineByMs),
+        estimatedFare,
+        reserveFee,
+        rating: Number((4.88 + ((seed % 11) * 0.01)).toFixed(2)),
+        riderName,
+        riderTrips: 62 + ((seed * 41) % 390),
+        pickupMinutes,
+        pickupMiles,
+        pickupAddress: isToVenue ? remoteLabel : `${ev.venue} · ${ev.pickupZoneHint}`,
+        pickupArea: isToVenue ? ev.city : `${ev.area} · ${sportLabel}`,
+        dropoffAddress: isToVenue ? `${ev.venue} · Drop-off Gate` : remoteLabel,
+        dropoffArea: isToVenue ? `${ev.area} · ${sportLabel}` : ev.city,
+        tripMiles,
+        tripMinutes,
+        pickupCoords,
+        dropoffCoords,
+        waitIncludedMin: 20,
+        pinCode: String(1000 + ((seed * 1933 + 3109) % 8999)),
+        riderNote: `${directionNote} · 20 min wait included`,
+        eventId: ev.id,
+        eventTitle: ev.title,
+        eventSport: ev.sport,
+        eventVenue: ev.venue,
+        eventSurgeBonus,
+        pickupZoneHint: ev.pickupZoneHint,
+        tripDirection: isToVenue ? 'to_venue' : 'from_venue',
+        status: 'available',
+      });
+    }
+  });
+
+  return results.sort((a, b) => a.scheduledAtMs - b.scheduledAtMs);
+}
+
+export function reserveTripToLiveOffer(reserve: ReserveTrip): TripOffer {
+  return {
+    id: `live-reserve-${reserve.id}-${Date.now()}`,
+    type: 'exclusive',
+    serviceName: reserve.serviceName,
+    fare: reserve.estimatedFare,
+    rating: reserve.rating,
+    riderName: reserve.riderName,
+    riderTrips: reserve.riderTrips,
+    pickupMinutes: reserve.pickupMinutes,
+    pickupMiles: reserve.pickupMiles,
+    pickupAddress: reserve.pickupAddress,
+    pickupArea: reserve.pickupArea,
+    tripMinutes: reserve.tripMinutes,
+    tripMiles: reserve.tripMiles,
+    dropoffAddress: reserve.dropoffAddress,
+    dropoffArea: reserve.dropoffArea,
+    pickupCoords: reserve.pickupCoords,
+    dropoffCoords: reserve.dropoffCoords,
+    surgeBonus: reserve.eventSurgeBonus,
+    pinCode: reserve.pinCode,
+    riderNote: reserve.riderNote,
+    eventId: reserve.eventId,
+    eventTitle: reserve.eventTitle,
+    eventSport: reserve.eventSport,
+    eventVenue: reserve.eventVenue,
+    isReserveOffer: true,
+    reserveDayLabel: reserve.dayLabel,
+    reserveTimeLabel: reserve.timeLabel,
+    reserveOnlineByLabel: reserve.onlineByLabel,
+    reserveFee: reserve.reserveFee,
+    reserveWaitIncludedMin: reserve.waitIncludedMin,
+    reserveScheduledAtMs: reserve.scheduledAtMs,
+    tripDirection: reserve.tripDirection,
+    expiresInSec: 24,
+  };
 }

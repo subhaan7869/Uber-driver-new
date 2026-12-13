@@ -1,18 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import {
   Banknote,
+  CalendarClock,
   Clock,
   PawPrint,
   Radio,
   Route,
   ShieldAlert,
   Star,
+  Trophy,
   User,
   Utensils,
   X,
 } from 'lucide-react';
 import { TripFilterRules, TripOffer } from '../types/driver';
 import { triggerHaptic } from '../utils/uberSounds';
+import { getEventSportLabel } from '../utils/ukRealism';
 
 function renderServiceIcon(item: TripOffer, sizeClass = 'w-3 h-3') {
   if (item.isIntercity) return <Route className={sizeClass} />;
@@ -29,6 +32,7 @@ interface TripOfferModalProps {
   onMoveToRadarMatch?: (offer: TripOffer) => void;
   onRadarMatchFailed?: (offer: TripOffer) => void;
   initialMatchingId?: string | null;
+  matchingSecLeft?: number;
   radarOffers?: TripOffer[];
   showRadarList?: boolean;
   radarRefreshSecLeft?: number;
@@ -42,8 +46,9 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
   onAccept,
   onDecline,
   onMoveToRadarMatch,
-  onRadarMatchFailed,
+  onRadarMatchFailed: _onRadarMatchFailed,
   initialMatchingId = null,
+  matchingSecLeft = 0,
   radarOffers = [],
   showRadarList = false,
   radarRefreshSecLeft = 60,
@@ -51,22 +56,11 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
   onCloseRadarList,
 }) => {
   const [secondsLeft, setSecondsLeft] = useState(offer.expiresInSec);
-  const [matchingId, setMatchingId] = useState<string | null>(initialMatchingId);
-  const [matchingSecLeft, setMatchingSecLeft] = useState<number>(initialMatchingId ? 10 : 0);
+  const matchingId = initialMatchingId;
 
   useEffect(() => {
     setSecondsLeft(offer.expiresInSec);
   }, [offer.id, offer.expiresInSec]);
-
-  useEffect(() => {
-    if (initialMatchingId) {
-      setMatchingId(initialMatchingId);
-      setMatchingSecLeft(10);
-    } else if (!showRadarList) {
-      setMatchingId(null);
-      setMatchingSecLeft(0);
-    }
-  }, [initialMatchingId, showRadarList]);
 
   // Countdown for standalone incoming job card (paused while in radar list)
   useEffect(() => {
@@ -85,49 +79,15 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
 
   const progressPct = Math.max(0, (secondsLeft / offer.expiresInSec) * 100);
 
-  // 10-second Trip Radar matching countdown
-  useEffect(() => {
-    if (matchingId === null) return;
-    const t = setInterval(() => {
-      setMatchingSecLeft((prev) => Math.max(0, prev - 1));
-    }, 1000);
-    return () => clearInterval(t);
-  }, [matchingId]);
-
-  // Resolve match cleanly once 10s countdown hits 0
-  useEffect(() => {
-    if (matchingId === null || matchingSecLeft > 0) return;
-    const target = radarOffers.find((o) => o.id === matchingId) || offer;
-    setMatchingId(null);
-    const success = Math.random() < 0.7;
-    if (success) {
-      onAccept(target);
-    } else if (onRadarMatchFailed) {
-      onRadarMatchFailed(target);
-    } else if (onDeclineRadarItem) {
-      onDeclineRadarItem(target);
-    } else {
-      onDecline(target);
-    }
-  }, [
-    matchingId,
-    matchingSecLeft,
-    offer,
-    radarOffers,
-    onAccept,
-    onRadarMatchFailed,
-    onDeclineRadarItem,
-    onDecline,
-  ]);
-
   const handleAction = (targetOffer: TripOffer) => {
     triggerHaptic('accept');
-    if (!showRadarList && onMoveToRadarMatch) {
+    // Trip Radar jobs collapse into the small Trip Radar pill while matching in the background
+    if ((targetOffer.type === 'radar' || showRadarList) && onMoveToRadarMatch) {
       onMoveToRadarMatch(targetOffer);
       return;
     }
-    setMatchingId(targetOffer.id);
-    setMatchingSecLeft(10);
+    // Regular Exclusive jobs accept immediately
+    onAccept(targetOffer);
   };
 
   const renderRadarMatchCard = (
@@ -160,9 +120,15 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
               : 'bg-[#F2F4F7] dark:bg-[#1D2028] border-black/5 dark:border-white/10 text-[#1F2937] dark:text-neutral-200'
           }`}
         >
-          <span className="inline-flex items-center gap-1.5">
-            <Radio className="w-3.5 h-3.5" />
-            <span>{isEats ? 'Trip Radar · Delivery Match' : 'Trip Radar · Ride Match'}</span>
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <Radio className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
+              {isEats
+                ? 'Trip Radar · Delivery Match'
+                : item.eventVenue && item.eventSport
+                ? `Trip Radar · ${getEventSportLabel(item.eventSport)} Event`
+                : 'Trip Radar · Ride Match'}
+            </span>
           </span>
           <span className="tabular-nums text-[#545454] dark:text-neutral-400">
             {isMatchingThis
@@ -183,7 +149,7 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
               style={{
                 width: `${
                   isMatchingThis
-                    ? Math.max(0, (matchingSecLeft / 10) * 100)
+                    ? Math.max(0, Math.min(100, (matchingSecLeft / 6) * 100))
                     : Math.max(0, ((standaloneCountdownSec ?? 0) / Math.max(1, item.expiresInSec)) * 100)
                 }%`,
               }}
@@ -414,6 +380,117 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
 
   const isExclusive = offer.type === 'exclusive';
 
+  // Dedicated Live Uber Reserve Invitation Card (e.g. Event Pre-Booked Pickup)
+  if (offer.isReserveOffer) {
+    const totalMiles = Number((offer.pickupMiles + offer.tripMiles).toFixed(1));
+    const perMi = offer.fare / Math.max(0.5, totalMiles);
+    return (
+      <div className="bg-white dark:bg-[#141416] rounded-2xl shadow-2xl border border-[#111827]/15 dark:border-white/15 overflow-hidden w-full">
+        <div className="px-4 py-2.5 bg-[#111827] text-white flex items-center justify-between gap-2 text-[12px] font-bold">
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <CalendarClock className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" />
+            <span className="truncate">
+              Uber Reserve · {offer.reserveDayLabel ?? 'Today'}, {offer.reserveTimeLabel ?? 'Soon'}
+            </span>
+          </span>
+          <span className="tabular-nums text-white/75 shrink-0">{secondsLeft}s</span>
+        </div>
+
+        <div className="w-full h-1 bg-[#EEEEEE] dark:bg-white/10">
+          <div
+            className="h-full bg-[#D97706] transition-all duration-1000 ease-linear"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+
+        <div className="p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              {offer.eventVenue && offer.eventSport ? (
+                <p className="text-[12px] font-bold text-[#D91B5C] dark:text-rose-400 truncate">
+                  {getEventSportLabel(offer.eventSport)} Event ·{' '}
+                  {offer.tripDirection === 'to_venue' ? 'Pre-event drop-off' : 'Post-match pickup'}
+                </p>
+              ) : (
+                <p className="text-[12px] font-bold text-[#276EF1]">Pre-booked reservation</p>
+              )}
+              <p className="text-[14.5px] font-extrabold text-black dark:text-white mt-0.5 truncate">
+                {offer.eventTitle || offer.serviceName}
+              </p>
+
+              <div className="mt-2 flex items-baseline gap-2.5 flex-wrap">
+                <span className="text-[40px] leading-none font-extrabold tracking-tight text-black dark:text-white tabular-nums">
+                  £{offer.fare.toFixed(2)}
+                </span>
+                <span className="text-[13px] font-bold text-[#05944F] tabular-nums">
+                  £{perMi.toFixed(2)}/mi
+                </span>
+              </div>
+
+              <p className="mt-1.5 text-[12.5px] text-[#545454] dark:text-neutral-300 tabular-nums">
+                {[
+                  offer.reserveFee ? `+£${offer.reserveFee.toFixed(2)} reserve fee` : null,
+                  offer.surgeBonus ? `+£${offer.surgeBonus.toFixed(0)} event surge` : null,
+                  `${offer.reserveWaitIncludedMin ?? 15} min wait incl.`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onDecline(offer)}
+              className="w-11 h-11 rounded-xl bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 active:scale-95 flex items-center justify-center transition-all shrink-0"
+              aria-label="Decline Reserve request"
+            >
+              <X className="w-5 h-5 text-black dark:text-white" />
+            </button>
+          </div>
+
+          <div className="border-t border-[#EEEEEE] dark:border-white/10 mt-3 pt-3 mb-4">
+            <div className="flex items-stretch gap-3">
+              <div className="flex flex-col items-center py-1.5 shrink-0">
+                <div className="w-2.5 h-2.5 rounded-[2px] bg-black dark:bg-white" />
+                <div className="w-[1.5px] flex-1 bg-[#444444] dark:bg-white/45 my-1 min-h-[18px]" />
+                <div className="w-2.5 h-2.5 rounded-[2px] border-2 border-black dark:border-white" />
+              </div>
+              <div className="flex-1 min-w-0 space-y-2 text-[13.5px]">
+                <div>
+                  <p className="font-bold text-black dark:text-white truncate">
+                    {offer.pickupAddress}
+                  </p>
+                  <p className="text-[12px] text-[#545454] dark:text-neutral-400 truncate tabular-nums">
+                    {offer.pickupArea} · Online by {offer.reserveOnlineByLabel ?? '35 min before'}
+                  </p>
+                </div>
+                <div>
+                  <p className="font-bold text-black dark:text-white truncate">
+                    {offer.dropoffAddress}
+                  </p>
+                  <p className="text-[12px] text-[#545454] dark:text-neutral-400 truncate tabular-nums">
+                    {offer.dropoffArea} · {offer.tripMinutes} min ({offer.tripMiles} mi)
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('accept');
+              onAccept(offer);
+            }}
+            className="w-full h-12 rounded-xl text-[15.5px] font-bold text-white bg-[#111827] hover:bg-black dark:bg-[#276EF1] dark:hover:bg-[#1E5CD4] transition-all active:scale-[0.98]"
+          >
+            Accept Reserve · Save to Schedule
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   // Standalone Trip Radar / Match card (distinct for Uber Eats vs UberX)
   if (!isExclusive) {
     return renderRadarMatchCard(offer, onDecline, secondsLeft);
@@ -551,11 +628,24 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
   // Normal Exclusive Ride Card (UberX / Comfort / UberXL / Uber Pet / Intercity)
   return (
     <div className="bg-white dark:bg-[#141416] rounded-2xl shadow-2xl border border-black/10 dark:border-white/10 overflow-hidden w-full">
+      {offer.eventVenue && offer.eventSport && (
+        <div className="px-4 py-2 bg-[#FDF2F6] dark:bg-[#2B141D] border-b border-[#D91B5C]/20 flex items-center justify-between gap-2 text-[12px] font-bold text-[#B9154D] dark:text-rose-300">
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <Trophy className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
+              {getEventSportLabel(offer.eventSport)} Event Surge · {offer.eventVenue}
+            </span>
+          </span>
+          {offer.surgeBonus && (
+            <span className="tabular-nums shrink-0">+£{offer.surgeBonus.toFixed(0)}</span>
+          )}
+        </div>
+      )}
       {/* Countdown Progress Strip */}
       <div className="w-full h-1 bg-[#EEEEEE] dark:bg-white/10">
         <div
           className={`h-full transition-all duration-1000 ease-linear ${
-            offer.isIntercity ? 'bg-[#7A1C79]' : 'bg-[#276EF1]'
+            offer.eventVenue ? 'bg-[#D91B5C]' : offer.isIntercity ? 'bg-[#7A1C79]' : 'bg-[#276EF1]'
           }`}
           style={{ width: `${progressPct}%` }}
         />

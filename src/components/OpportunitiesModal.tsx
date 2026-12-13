@@ -6,7 +6,9 @@ import {
   Clock,
   Flame,
   MapPin,
+  Navigation,
   Plane,
+  Plus,
   Route,
   Trophy,
   Utensils,
@@ -15,14 +17,20 @@ import {
 import {
   HOURLY_TRENDS,
   OPPORTUNITIES_LIST,
-  PEAK_EVENTS_SCHEDULE,
   UK_AIRPORT_QUEUES,
 } from '../data/mockDriverData';
-import { PeakTimeSlotId } from '../types/driver';
-import { UK_PEAK_TIME_WINDOWS, UKDemandContext } from '../utils/ukRealism';
+import { EventSportType, PeakTimeSlotId, UKLiveEvent } from '../types/driver';
+import {
+  getEventPhaseLabel,
+  getEventSportLabel,
+  UK_PEAK_TIME_WINDOWS,
+  UKDemandContext,
+} from '../utils/ukRealism';
+
+export type OpportunitiesSection = 'opportunities' | 'events' | 'trends' | 'airports';
 
 interface OpportunitiesModalProps {
-  initialSection?: 'opportunities' | 'trends' | 'airports';
+  initialSection?: OpportunitiesSection;
   questCompletedCount: number;
   enrolledIds?: string[];
   activeAirportQueueCode?: string | null;
@@ -31,10 +39,28 @@ interface OpportunitiesModalProps {
   onSelectPeakSlot?: (slot: PeakTimeSlotId | 'auto') => void;
   eatsEnabled?: boolean;
   cityName?: string;
+  liveEvents?: UKLiveEvent[];
+  activeEventId?: string | null;
+  eventReserveCounts?: Record<string, number>;
+  onActivateEvent?: (event: UKLiveEvent) => void;
+  onClearActiveEvent?: () => void;
+  onSpawnNearbyEvent?: (sport: EventSportType) => void;
+  onViewEventReserves?: (event: UKLiveEvent) => void;
+  onDispatchEventReservePing?: (event: UKLiveEvent) => void;
   onJoinAirportQueue?: (code: string, airportName: string) => void;
   onToggleEnroll?: (id: string) => void;
   onClose: () => void;
 }
+
+const SPORT_FILTERS: Array<{ id: 'all' | EventSportType; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'football', label: 'Football' },
+  { id: 'cricket', label: 'Cricket' },
+  { id: 'rugby', label: 'Rugby' },
+  { id: 'concert', label: 'Concert' },
+  { id: 'boxing', label: 'Boxing' },
+  { id: 'tennis', label: 'Tennis' },
+];
 
 export const OpportunitiesModal: React.FC<OpportunitiesModalProps> = ({
   initialSection = 'opportunities',
@@ -46,14 +72,28 @@ export const OpportunitiesModal: React.FC<OpportunitiesModalProps> = ({
   onSelectPeakSlot,
   eatsEnabled = false,
   cityName = 'UK',
+  liveEvents = [],
+  activeEventId = null,
+  eventReserveCounts = {},
+  onActivateEvent,
+  onClearActiveEvent,
+  onSpawnNearbyEvent,
+  onViewEventReserves,
+  onDispatchEventReservePing,
   onJoinAirportQueue,
   onToggleEnroll,
   onClose,
 }) => {
-  const [section, setSection] = useState<'opportunities' | 'trends' | 'airports'>(initialSection);
+  const [section, setSection] = useState<OpportunitiesSection>(initialSection);
+  const [sportFilter, setSportFilter] = useState<'all' | EventSportType>('all');
   const [localEnrolledIds, setLocalEnrolledIds] = useState<string[]>(['opp-1', 'opp-2']);
   const [expandedAirportId, setExpandedAirportId] = useState<string | null>('lhr');
   const enrolledIds = controlledEnrolledIds ?? localEnrolledIds;
+
+  const filteredEvents =
+    sportFilter === 'all'
+      ? liveEvents
+      : liveEvents.filter((ev) => ev.sport === sportFilter);
 
   const toggleEnroll = (id: string) => {
     if (onToggleEnroll) {
@@ -72,6 +112,8 @@ export const OpportunitiesModal: React.FC<OpportunitiesModalProps> = ({
           <h3 className="text-[20px] font-bold text-black dark:text-white">
             {section === 'opportunities'
               ? 'Opportunities'
+              : section === 'events'
+              ? 'Event Surges'
               : section === 'trends'
               ? 'Hourly Trends'
               : 'UK Airport Queues'}
@@ -79,7 +121,7 @@ export const OpportunitiesModal: React.FC<OpportunitiesModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-10 h-10 rounded-full bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 flex items-center justify-center"
+            className="w-11 h-11 rounded-full bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 flex items-center justify-center shrink-0"
             aria-label="Close modal"
           >
             <X className="w-5 h-5 text-black dark:text-white" />
@@ -87,43 +129,195 @@ export const OpportunitiesModal: React.FC<OpportunitiesModalProps> = ({
         </div>
 
         {/* Segmented toggle */}
-        <div className="grid grid-cols-3 gap-1 p-1 bg-[#F3F3F3] dark:bg-white/10 rounded-xl mb-5">
-          <button
-            type="button"
-            onClick={() => setSection('opportunities')}
-            className={`h-9 rounded-lg text-[12.5px] font-bold transition-colors ${
-              section === 'opportunities'
-                ? 'bg-white dark:bg-[#22242A] text-black dark:text-white shadow-xs'
-                : 'text-[#545454] dark:text-neutral-400 hover:text-black dark:hover:text-white'
-            }`}
-          >
-            Quests & Boost+
-          </button>
-          <button
-            type="button"
-            onClick={() => setSection('trends')}
-            className={`h-9 rounded-lg text-[12.5px] font-bold transition-colors ${
-              section === 'trends'
-                ? 'bg-white dark:bg-[#22242A] text-black dark:text-white shadow-xs'
-                : 'text-[#545454] dark:text-neutral-400 hover:text-black dark:hover:text-white'
-            }`}
-          >
-            Hourly Trends
-          </button>
-          <button
-            type="button"
-            onClick={() => setSection('airports')}
-            className={`h-9 rounded-lg text-[12.5px] font-bold transition-colors ${
-              section === 'airports'
-                ? 'bg-white dark:bg-[#22242A] text-black dark:text-white shadow-xs'
-                : 'text-[#545454] dark:text-neutral-400 hover:text-black dark:hover:text-white'
-            }`}
-          >
-            Airports
-          </button>
+        <div className="grid grid-cols-4 gap-1 p-1 bg-[#F3F3F3] dark:bg-white/10 rounded-xl mb-5">
+          {(
+            [
+              { id: 'opportunities', label: 'Quests' },
+              { id: 'events', label: 'Events' },
+              { id: 'trends', label: 'Trends' },
+              { id: 'airports', label: 'Airports' },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSection(tab.id)}
+              className={`min-h-[40px] px-1.5 rounded-lg text-[12px] font-bold transition-colors whitespace-nowrap shrink-0 ${
+                section === tab.id
+                  ? 'bg-white dark:bg-[#22242A] text-black dark:text-white shadow-xs'
+                  : 'text-[#545454] dark:text-neutral-400 hover:text-black dark:hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
-        {section === 'opportunities' ? (
+        {section === 'events' ? (
+          <div className="space-y-4">
+            {/* Instant local surge trigger */}
+            {onSpawnNearbyEvent && (
+              <div className="space-y-2">
+                <p className="text-[12.5px] font-semibold text-[#545454] dark:text-neutral-400">
+                  Start a live surge near {cityName}
+                </p>
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                  {(['football', 'cricket', 'rugby', 'concert', 'boxing', 'tennis'] as const).map(
+                    (sport) => (
+                      <button
+                        key={sport}
+                        type="button"
+                        onClick={() => onSpawnNearbyEvent(sport)}
+                        className="min-h-[40px] px-3 rounded-lg bg-[#111827] dark:bg-white/12 hover:bg-black dark:hover:bg-white/20 text-white text-[12px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition-all"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>{getEventSportLabel(sport)}</span>
+                      </button>
+                    )
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Sport Filter Tabs */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-[#EEEEEE] dark:border-white/10">
+              {SPORT_FILTERS.map((item) => {
+                const active = sportFilter === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setSportFilter(item.id)}
+                    className={`min-h-[38px] px-3 rounded-lg text-[12px] font-bold whitespace-nowrap shrink-0 transition-colors ${
+                      active
+                        ? 'bg-[#276EF1] text-white'
+                        : 'bg-[#F3F3F3] dark:bg-white/8 text-[#545454] dark:text-neutral-300 hover:text-black dark:hover:text-white'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {filteredEvents.length === 0 ? (
+              <div className="py-8 text-center space-y-2">
+                <p className="text-[14.5px] font-bold text-black dark:text-white">
+                  No {sportFilter} fixtures listed right now
+                </p>
+                <p className="text-[12.5px] text-[#545454] dark:text-neutral-400">
+                  Launch a nearby surge above or switch back to all sports.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {filteredEvents.slice(0, 10).map((ev) => {
+                  const isActive = activeEventId === ev.id;
+                  const reserveCount = eventReserveCounts[ev.id] ?? ev.reserveCount;
+                  return (
+                    <div
+                      key={ev.id}
+                      className={`p-4 rounded-2xl border space-y-3 transition-colors ${
+                        isActive
+                          ? 'border-[#05944F] bg-[#F2FBF6] dark:bg-[#12261C]'
+                          : 'border-[#E6E6E6] dark:border-white/10 bg-[#FAFAFA] dark:bg-[#1B1D22]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p
+                            className={`text-[12px] font-bold tabular-nums ${
+                              isActive
+                                ? 'text-[#05944F] dark:text-[#34D399]'
+                                : ev.phase === 'full_time_surge'
+                                ? 'text-[#D91B5C] dark:text-rose-400'
+                                : 'text-[#276EF1] dark:text-[#7AB0FF]'
+                            }`}
+                          >
+                            {getEventSportLabel(ev.sport)} · {isActive ? 'Active surge' : getEventPhaseLabel(ev.phase)} ·{' '}
+                            {ev.attendance.toLocaleString()} fans
+                          </p>
+                          <p className="text-[15px] font-extrabold text-black dark:text-white mt-0.5 leading-snug">
+                            {ev.title}
+                          </p>
+                          <p className="text-[12.5px] text-[#545454] dark:text-neutral-400 mt-0.5 truncate tabular-nums">
+                            {ev.venue} · {ev.area}
+                            {typeof ev.distanceMiles === 'number' ? ` · ${ev.distanceMiles.toFixed(1)} mi` : ''}
+                          </p>
+                        </div>
+
+                        <div className="text-right shrink-0 tabular-nums">
+                          <p className="text-[20px] font-extrabold text-black dark:text-white leading-none">
+                            +£{ev.surgeBonusGbp.toFixed(0)}
+                          </p>
+                          <p className="text-[11.5px] font-semibold text-[#545454] dark:text-neutral-400 mt-1">
+                            {ev.surgeMultiplier.toFixed(2)}x surge
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="text-[12px] text-[#545454] dark:text-neutral-400 pt-2 border-t border-black/6 dark:border-white/10 space-y-0.5">
+                        <p>{ev.timeLabel}</p>
+                        <p className="truncate">Pickup zone: {ev.pickupZoneHint}</p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isActive) {
+                              onClearActiveEvent?.();
+                            } else {
+                              onActivateEvent?.(ev);
+                            }
+                          }}
+                          className={`flex-1 min-h-[44px] px-3 rounded-xl text-[13px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors active:scale-[0.98] ${
+                            isActive
+                              ? 'bg-[#05944F] hover:bg-[#047C42] text-white'
+                              : 'bg-black dark:bg-[#276EF1] hover:opacity-90 text-white'
+                          }`}
+                        >
+                          {isActive ? (
+                            <>
+                              <Check className="w-4 h-4 shrink-0" />
+                              <span>Active · Stop</span>
+                            </>
+                          ) : (
+                            <>
+                              <Navigation className="w-3.5 h-3.5 shrink-0" />
+                              <span>Target Surge</span>
+                            </>
+                          )}
+                        </button>
+
+                        {onViewEventReserves && (
+                          <button
+                            type="button"
+                            onClick={() => onViewEventReserves(ev)}
+                            className="min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-white/10 border border-black/12 dark:border-white/15 hover:bg-[#F3F3F3] dark:hover:bg-white/15 text-[12.5px] font-bold text-black dark:text-white inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 tabular-nums transition-colors"
+                          >
+                            <CalendarClock className="w-3.5 h-3.5 shrink-0 text-[#276EF1]" />
+                            <span>Reserve ({reserveCount})</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {isActive && onDispatchEventReservePing && (
+                        <button
+                          type="button"
+                          onClick={() => onDispatchEventReservePing(ev)}
+                          className="w-full min-h-[40px] px-3 rounded-xl border border-[#05944F]/35 text-[#05944F] dark:text-[#34D399] text-[12.5px] font-bold hover:bg-[#05944F]/10 transition-colors whitespace-nowrap"
+                        >
+                          Send Live Reserve Offer Now
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : section === 'opportunities' ? (
           <div className="space-y-3">
             {OPPORTUNITIES_LIST.map((opp) => {
               const isEnrolled = enrolledIds.includes(opp.id);
@@ -336,27 +530,41 @@ export const OpportunitiesModal: React.FC<OpportunitiesModalProps> = ({
             </p>
 
             <div className="mt-5 space-y-2.5">
-              <p className="text-[13px] font-bold text-black dark:text-white">
-                Upcoming UK Peak Events
-              </p>
-              {PEAK_EVENTS_SCHEDULE.map((ev) => (
-                <div
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[13px] font-bold text-black dark:text-white">
+                  Live &amp; Upcoming UK Events
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSection('events')}
+                  className="text-[12px] font-bold text-[#276EF1] hover:underline whitespace-nowrap"
+                >
+                  View all events
+                </button>
+              </div>
+              {liveEvents.slice(0, 4).map((ev) => (
+                <button
                   key={ev.id}
-                  className="p-3.5 rounded-2xl border border-[#E6E6E6] dark:border-white/10 bg-[#FAFAFA] dark:bg-[#1B1D22] flex items-start justify-between gap-2.5"
+                  type="button"
+                  onClick={() => setSection('events')}
+                  className="w-full text-left p-3.5 rounded-2xl border border-[#E6E6E6] dark:border-white/10 bg-[#FAFAFA] dark:bg-[#1B1D22] hover:border-black/25 dark:hover:border-white/25 flex items-start justify-between gap-2.5 transition-colors"
                 >
                   <div className="min-w-0">
+                    <p className="text-[11.5px] font-bold text-[#276EF1]">
+                      {getEventSportLabel(ev.sport)} · {getEventPhaseLabel(ev.phase)}
+                    </p>
                     <p className="text-[14px] font-bold text-black dark:text-white truncate">
                       {ev.venue}
                     </p>
                     <p className="text-[12px] text-[#545454] dark:text-neutral-400 flex items-center gap-1 mt-0.5 truncate">
                       <MapPin className="w-3 h-3 shrink-0" />
-                      {ev.area} · {ev.time}
+                      {ev.area} · {ev.timeLabel}
                     </p>
                   </div>
-                  <span className="text-[11.5px] font-bold text-[#7C3AED] dark:text-[#C4B5FD] whitespace-nowrap shrink-0">
-                    {ev.surgeEst}
+                  <span className="text-[12px] font-bold text-[#D91B5C] dark:text-rose-400 whitespace-nowrap shrink-0 tabular-nums">
+                    +£{ev.surgeMinGbp}–£{ev.surgeMaxGbp}
                   </span>
-                </div>
+                </button>
               ))}
             </div>
           </div>

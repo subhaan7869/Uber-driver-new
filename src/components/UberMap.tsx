@@ -12,7 +12,9 @@ import {
   DestinationConfig,
   DriverOnlineStatus,
   MapReportPin,
+  NavRoadStop,
   SurgeZone,
+  TrafficLightPhase,
   TripOffer,
   TripStage,
   UKWeatherCondition,
@@ -39,6 +41,10 @@ interface UberMapProps {
   busySoonZones?: BusySoonZone[];
   busyRestaurants?: BusyRestaurantPin[];
   mapReports: MapReportPin[];
+  routeRoadStops?: NavRoadStop[];
+  activeRoadStopId?: string | null;
+  activeRoadStopLight?: TrafficLightPhase | null;
+  passedRoadStopIds?: string[];
   destination: DestinationConfig;
   showSurgeHeatmap: boolean;
   recenterSignal: number;
@@ -435,6 +441,10 @@ export const UberMap: React.FC<UberMapProps> = ({
   busySoonZones = [],
   busyRestaurants = [],
   mapReports,
+  routeRoadStops = [],
+  activeRoadStopId = null,
+  activeRoadStopLight = null,
+  passedRoadStopIds = [],
   destination,
   showSurgeHeatmap,
   recenterSignal,
@@ -459,6 +469,7 @@ export const UberMap: React.FC<UberMapProps> = ({
 
   const zoneMarkersRef = useRef<maplibregl.Marker[]>([]);
   const routeMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const roadStopMarkersRef = useRef<maplibregl.Marker[]>([]);
   const pinMarkersRef = useRef<maplibregl.Marker[]>([]);
   const driverMarkerRef = useRef<maplibregl.Marker | null>(null);
 
@@ -826,9 +837,15 @@ export const UberMap: React.FC<UberMapProps> = ({
       if (showSurgeHeatmap) {
         const features: GeoJSONFeatureItem[] = [];
         surgeZones.forEach((zone, idx) => {
-          if (zone.kind === 'busy' || zone.kind === 'event') return;
+          if (zone.kind === 'busy') return;
           const fillColor =
-            zone.intensity === 'high'
+            zone.kind === 'event'
+              ? zone.isActiveEvent
+                ? '#05944F'
+                : zone.intensity === 'high'
+                ? '#D91B5C'
+                : '#276EF1'
+              : zone.intensity === 'high'
               ? '#D91B5C'
               : zone.intensity === 'medium'
               ? '#A020F0'
@@ -1240,7 +1257,11 @@ export const UberMap: React.FC<UberMapProps> = ({
               ? '#D6223A'
               : '#DE8300'
             : zone.kind === 'event'
-            ? '#276EF1'
+            ? zone.isActiveEvent
+              ? '#05944F'
+              : zone.intensity === 'high'
+              ? '#111827'
+              : '#276EF1'
             : '#8F9AA6';
         const prefix =
           zone.kind === 'wait'
@@ -1248,13 +1269,24 @@ export const UberMap: React.FC<UberMapProps> = ({
               ? '» '
               : '› '
             : zone.kind === 'event'
-            ? '🔥 '
+            ? zone.isActiveEvent
+              ? '★ '
+              : '• '
             : '';
 
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.style.cssText = `background:${bg};color:#fff;padding:2px 9px;border-radius:9999px;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,0.28);border:1px solid rgba(255,255,255,0.2);cursor:pointer;`;
+        const extraBorder =
+          zone.kind === 'event' && zone.isActiveEvent
+            ? 'border:2px solid #FFFFFF;box-shadow:0 0 0 4px rgba(5,148,79,0.35),0 6px 16px rgba(0,0,0,0.32);transform:scale(1.06);'
+            : zone.kind === 'event' && zone.intensity === 'high'
+            ? 'border:1.5px solid #F43F5E;box-shadow:0 4px 12px rgba(217,27,92,0.35);'
+            : 'border:1px solid rgba(255,255,255,0.2);box-shadow:0 3px 10px rgba(0,0,0,0.28);';
+        btn.style.cssText = `background:${bg};color:#fff;padding:3px 10px;border-radius:9999px;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer;${extraBorder}`;
         btn.textContent = `${prefix}${zone.label}`;
+        if (zone.subtitle) {
+          btn.title = zone.subtitle;
+        }
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
           onSelectSurgeRef.current?.(zone);
@@ -1391,6 +1423,61 @@ export const UberMap: React.FC<UberMapProps> = ({
     mapReports,
     nightMode,
   ]);
+
+  // Active Navigation Route Road Stops (Traffic Lights, STOP Signs, Roadworks, Zebra Crossings)
+  useEffect(() => {
+    const map = mapRef.current;
+    roadStopMarkersRef.current.forEach((m) => m.remove());
+    roadStopMarkersRef.current = [];
+
+    if (!map) return;
+    if (tripStage !== 'pickup' && tripStage !== 'enroute') return;
+    if (!routeRoadStops || routeRoadStops.length === 0) return;
+
+    const passedSet = new Set(passedRoadStopIds);
+
+    routeRoadStops.forEach((stop) => {
+      const ll = mapToLatLng(stop.coords);
+      const isPassed = passedSet.has(stop.id);
+      const isActive = activeRoadStopId === stop.id;
+      const lightPhase: TrafficLightPhase = isPassed
+        ? 'green'
+        : isActive && activeRoadStopLight
+        ? activeRoadStopLight
+        : 'red';
+
+      const el = document.createElement('div');
+      el.title = `${stop.label} · ${stop.detail}`;
+      const scale = isActive ? 'scale(1.22)' : 'scale(1)';
+      const opacity = isPassed ? '0.42' : '1';
+      el.style.cssText = `pointer-events:none;transition:transform 180ms ease,opacity 180ms ease;transform:${scale};opacity:${opacity};filter:drop-shadow(0 2px 6px rgba(0,0,0,0.34));`;
+
+      if (stop.kind === 'traffic_light') {
+        const redFill = lightPhase === 'red' ? '#EF4444' : '#3F1D1D';
+        const amberFill = lightPhase === 'amber' ? '#F59E0B' : '#3F3014';
+        const greenFill = lightPhase === 'green' ? '#22C55E' : '#143321';
+        el.innerHTML = `<svg width="20" height="32" viewBox="0 0 20 32" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="1.5" y="1.5" width="17" height="29" rx="6" fill="#111216" stroke="#FFFFFF" stroke-width="2"/><circle cx="10" cy="7.5" r="3.2" fill="${redFill}"/><circle cx="10" cy="16" r="3.2" fill="${amberFill}"/><circle cx="10" cy="24.5" r="3.2" fill="${greenFill}"/></svg>`;
+      } else if (stop.kind === 'stop_sign') {
+        el.innerHTML = `<svg width="26" height="26" viewBox="0 0 26 26" fill="none" xmlns="http://www.w3.org/2000/svg"><polygon points="8,1.5 18,1.5 24.5,8 24.5,18 18,24.5 8,24.5 1.5,18 1.5,8" fill="#DC2626" stroke="#FFFFFF" stroke-width="2"/><text x="13" y="15.3" text-anchor="middle" fill="#FFFFFF" font-size="6.4" font-weight="900" font-family="system-ui,sans-serif" letter-spacing="0.2">STOP</text></svg>`;
+      } else if (stop.kind === 'roadworks') {
+        const dotColor = isPassed ? '#22C55E' : isActive && lightPhase === 'amber' ? '#F59E0B' : '#DC2626';
+        el.innerHTML = `<svg width="28" height="26" viewBox="0 0 28 26" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M14 2L26 23.5H2L14 2Z" fill="#FFFFFF" stroke="#DC2626" stroke-width="2.6" stroke-linejoin="round"/><path d="M11.6 19.5L14 11.2L16.4 19.5H11.6Z" fill="#F59E0B"/><rect x="10.2" y="19.5" width="7.6" height="2" rx="1" fill="#111216"/><circle cx="22.5" cy="5.5" r="3.2" fill="${dotColor}" stroke="#FFFFFF" stroke-width="1.2"/></svg>`;
+      } else {
+        el.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="1.5" y="1.5" width="21" height="21" rx="5" fill="#111216" stroke="#FFFFFF" stroke-width="2"/><rect x="5" y="14.5" width="3" height="5" fill="#FFFFFF"/><rect x="10.5" y="14.5" width="3" height="5" fill="#FFFFFF"/><rect x="16" y="14.5" width="3" height="5" fill="#FFFFFF"/><circle cx="12" cy="8.5" r="3.4" fill="#F59E0B"/></svg>`;
+      }
+
+      roadStopMarkersRef.current.push(
+        new maplibregl.Marker({ element: el, anchor: 'center' })
+          .setLngLat([ll.lng, ll.lat])
+          .addTo(map)
+      );
+    });
+
+    return () => {
+      roadStopMarkersRef.current.forEach((m) => m.remove());
+      roadStopMarkersRef.current = [];
+    };
+  }, [tripStage, routeRoadStops, activeRoadStopId, activeRoadStopLight, passedRoadStopIds]);
 
   // Persistent 60fps Driver Puck Marker
   useEffect(() => {

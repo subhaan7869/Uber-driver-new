@@ -9,13 +9,19 @@ import {
   RefreshCw,
   Star,
   Trash2,
+  Trophy,
 } from 'lucide-react';
 import { ReserveCategory, ReserveTrip } from '../types/driver';
+import { getEventSportLabel } from '../utils/ukRealism';
 
 interface ReserveViewProps {
   localCity: string;
   availableReserves: ReserveTrip[];
   scheduledReserves: ReserveTrip[];
+  selectedEventId?: string | null;
+  selectedEventLabel?: string | null;
+  onClearEventFilter?: () => void;
+  onOpenEvents?: () => void;
   onAcceptReserve: (trip: ReserveTrip) => void;
   onCancelReserve: (tripId: string) => void;
   onStartReserveTrip: (trip: ReserveTrip) => void;
@@ -27,6 +33,10 @@ export const ReserveView: React.FC<ReserveViewProps> = ({
   localCity,
   availableReserves,
   scheduledReserves,
+  selectedEventId = null,
+  selectedEventLabel = null,
+  onClearEventFilter,
+  onOpenEvents,
   onAcceptReserve,
   onCancelReserve,
   onStartReserveTrip,
@@ -34,15 +44,32 @@ export const ReserveView: React.FC<ReserveViewProps> = ({
   onBack,
 }) => {
   const [subTab, setSubTab] = useState<'available' | 'scheduled'>(
-    scheduledReserves.length > 0 ? 'scheduled' : 'available'
+    selectedEventId ? 'available' : scheduledReserves.length > 0 ? 'scheduled' : 'available'
   );
-  const [categoryFilter, setCategoryFilter] = useState<'all' | ReserveCategory>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | ReserveCategory>(
+    selectedEventId ? 'event' : 'all'
+  );
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
 
+  React.useEffect(() => {
+    if (selectedEventId) {
+      setSubTab('available');
+      setCategoryFilter('event');
+    }
+  }, [selectedEventId]);
+
+  const eventAvailableCount = useMemo(
+    () => availableReserves.filter((r) => r.category === 'event').length,
+    [availableReserves]
+  );
+
   const filteredAvailable = useMemo(() => {
-    if (categoryFilter === 'all') return availableReserves;
-    return availableReserves.filter((r) => r.category === categoryFilter);
-  }, [availableReserves, categoryFilter]);
+    return availableReserves.filter((r) => {
+      if (selectedEventId && r.eventId !== selectedEventId) return false;
+      if (categoryFilter !== 'all' && r.category !== categoryFilter) return false;
+      return true;
+    });
+  }, [availableReserves, categoryFilter, selectedEventId]);
 
   const scheduledTotalGbp = useMemo(
     () => scheduledReserves.reduce((sum, item) => sum + item.estimatedFare, 0),
@@ -77,15 +104,27 @@ export const ReserveView: React.FC<ReserveViewProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onRefreshReserves}
-          className="h-11 px-3.5 rounded-full bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 text-[12.5px] font-bold text-black dark:text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-95 transition-all"
-          aria-label="Refresh Reserve requests"
-        >
-          <RefreshCw className="w-4 h-4" />
-          <span>Refresh</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {onOpenEvents && (
+            <button
+              type="button"
+              onClick={onOpenEvents}
+              className="h-11 px-3.5 rounded-full bg-[#111827] dark:bg-white/15 hover:opacity-90 text-[12.5px] font-bold text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-95 transition-all"
+            >
+              <Trophy className="w-3.5 h-3.5" />
+              <span>Events</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onRefreshReserves}
+            className="h-11 px-3.5 rounded-full bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] dark:hover:bg-white/15 text-[12.5px] font-bold text-black dark:text-white flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-95 transition-all"
+            aria-label="Refresh Reserve requests"
+          >
+            <RefreshCw className="w-4 h-4" />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {/* Sub-Tabs & Category Filters */}
@@ -117,31 +156,56 @@ export const ReserveView: React.FC<ReserveViewProps> = ({
           </div>
 
           {subTab === 'available' && (
-            <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
-              {(
-                [
-                  { id: 'all', label: 'All Trips' },
-                  { id: 'airport', label: 'Airport' },
-                  { id: 'local', label: 'Local' },
-                  { id: 'executive', label: 'Executive' },
-                ] as const
-              ).map((item) => {
-                const active = categoryFilter === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setCategoryFilter(item.id)}
-                    className={`min-h-[40px] px-4 rounded-lg text-[12.5px] font-bold transition-colors whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'bg-black dark:bg-[#276EF1] text-white'
-                        : 'bg-[#F3F3F3] dark:bg-white/10 text-[#545454] dark:text-neutral-300 hover:bg-[#E7E7E7] dark:hover:bg-white/15'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+                {(
+                  [
+                    { id: 'all', label: 'All Trips' },
+                    { id: 'event', label: `Events (${eventAvailableCount})` },
+                    { id: 'airport', label: 'Airport' },
+                    { id: 'local', label: 'Local' },
+                    { id: 'executive', label: 'Executive' },
+                  ] as const
+                ).map((item) => {
+                  const active = categoryFilter === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        if (item.id !== 'event' && selectedEventId) {
+                          onClearEventFilter?.();
+                        }
+                        setCategoryFilter(item.id);
+                      }}
+                      className={`min-h-[40px] px-4 rounded-lg text-[12.5px] font-bold transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                        active
+                          ? 'bg-black dark:bg-[#276EF1] text-white'
+                          : 'bg-[#F3F3F3] dark:bg-white/10 text-[#545454] dark:text-neutral-300 hover:bg-[#E7E7E7] dark:hover:bg-white/15'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedEventId && selectedEventLabel && (
+                <div className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-[#F4F8FF] dark:bg-[#192338] border border-[#276EF1]/25 text-[12.5px]">
+                  <span className="font-semibold text-black dark:text-white truncate">
+                    Showing Reserve jobs for {selectedEventLabel}
+                  </span>
+                  {onClearEventFilter && (
+                    <button
+                      type="button"
+                      onClick={onClearEventFilter}
+                      className="font-bold text-[#276EF1] hover:underline whitespace-nowrap shrink-0"
+                    >
+                      Show all
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -201,18 +265,33 @@ export const ReserveView: React.FC<ReserveViewProps> = ({
                       {/* Header metadata & Guaranteed Fare */}
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 text-[12px] font-bold text-[#276EF1] tabular-nums">
-                            {trip.category === 'airport' ? (
+                          <div
+                            className={`flex items-center gap-1.5 text-[12px] font-bold tabular-nums ${
+                              trip.category === 'event'
+                                ? 'text-[#D91B5C] dark:text-rose-400'
+                                : 'text-[#276EF1]'
+                            }`}
+                          >
+                            {trip.category === 'event' ? (
+                              <Trophy className="w-3.5 h-3.5 shrink-0" />
+                            ) : trip.category === 'airport' ? (
                               <Plane className="w-3.5 h-3.5 shrink-0" />
                             ) : (
                               <CalendarClock className="w-3.5 h-3.5 shrink-0" />
                             )}
-                            <span>{trip.dayLabel}, {trip.timeLabel}</span>
+                            <span className="truncate">
+                              {trip.category === 'event' && trip.eventSport
+                                ? `${getEventSportLabel(trip.eventSport)} · ${
+                                    trip.tripDirection === 'to_venue' ? 'Pre-event' : 'Kick-out'
+                                  } · ${trip.dayLabel}, ${trip.timeLabel}`
+                                : `${trip.dayLabel}, ${trip.timeLabel}`}
+                            </span>
                           </div>
                           <h2 className="text-[16px] font-extrabold text-black dark:text-white mt-0.5 truncate">
-                            {trip.serviceName}
+                            {trip.eventTitle || trip.serviceName}
                           </h2>
-                          <p className="text-[12px] text-[#545454] dark:text-neutral-400 tabular-nums mt-0.5">
+                          <p className="text-[12px] text-[#545454] dark:text-neutral-400 tabular-nums mt-0.5 truncate">
+                            {trip.eventTitle ? `${trip.serviceName} · ` : ''}
                             {trip.riderName} · {trip.rating.toFixed(2)}{' '}
                             <Star className="w-3 h-3 inline -mt-0.5 fill-current text-[#FFC043]" /> · Online by {trip.onlineByLabel}
                           </p>
@@ -223,7 +302,9 @@ export const ReserveView: React.FC<ReserveViewProps> = ({
                             £{trip.estimatedFare.toFixed(2)}
                           </p>
                           <p className="text-[11.5px] font-semibold text-[#05944F] tabular-nums mt-1">
-                            +£{trip.reserveFee.toFixed(2)} fee incl.
+                            {trip.eventSurgeBonus
+                              ? `+£${trip.eventSurgeBonus.toFixed(0)} surge incl.`
+                              : `+£${trip.reserveFee.toFixed(2)} fee incl.`}
                           </p>
                         </div>
                       </div>
@@ -255,9 +336,10 @@ export const ReserveView: React.FC<ReserveViewProps> = ({
                         </div>
                       </div>
 
-                      {/* Flight / Wait note */}
-                      <p className="text-[12px] text-[#545454] dark:text-neutral-400 tabular-nums">
+                      {/* Flight / Event / Wait note */}
+                      <p className="text-[12px] text-[#545454] dark:text-neutral-400 tabular-nums truncate">
                         {trip.flightNumber ? `Flight ${trip.flightNumber} · ` : ''}
+                        {trip.eventSurgeBonus ? `+£${trip.reserveFee.toFixed(2)} reserve fee · ` : ''}
                         {trip.waitIncludedMin} min wait time included
                       </p>
                     </div>
@@ -313,9 +395,10 @@ export const ReserveView: React.FC<ReserveViewProps> = ({
                             <span>Confirmed · {trip.dayLabel}, {trip.timeLabel}</span>
                           </div>
                           <h2 className="text-[16px] font-extrabold text-black dark:text-white mt-0.5 truncate">
-                            {trip.serviceName}
+                            {trip.eventTitle || trip.serviceName}
                           </h2>
-                          <p className="text-[12px] text-[#545454] dark:text-neutral-400 tabular-nums mt-0.5">
+                          <p className="text-[12px] text-[#545454] dark:text-neutral-400 tabular-nums mt-0.5 truncate">
+                            {trip.eventTitle ? `${trip.serviceName} · ` : ''}
                             {trip.riderName} · Go online by {trip.onlineByLabel}
                           </p>
                         </div>

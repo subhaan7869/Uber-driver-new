@@ -48,6 +48,21 @@ export interface ComputedRoute {
   source: 'osrm' | 'uk-corridor';
 }
 
+export type NavRoadStopKind = 'traffic_light' | 'stop_sign' | 'roadworks' | 'zebra_crossing';
+
+export type TrafficLightPhase = 'red' | 'amber' | 'green';
+
+export interface NavRoadStop {
+  id: string;
+  kind: NavRoadStopKind;
+  label: string;
+  detail: string;
+  progress: number;
+  coords: Coordinates;
+  holdDurationSec: number;
+  slowRadius: number;
+}
+
 export type PaymentMethod = 'card' | 'cash';
 
 export type EatsMerchantCategory = 'restaurant' | 'grocery' | 'pharmacy';
@@ -181,10 +196,48 @@ export interface TripOffer {
   anprPassCode?: string;
   inLondonCC?: boolean;
   trafficDelayMin?: number;
+  eventId?: string;
+  eventTitle?: string;
+  eventSport?: EventSportType;
+  eventVenue?: string;
+  isReserveOffer?: boolean;
+  reserveDayLabel?: string;
+  reserveTimeLabel?: string;
+  reserveOnlineByLabel?: string;
+  reserveFee?: number;
+  reserveWaitIncludedMin?: number;
+  reserveScheduledAtMs?: number;
+  tripDirection?: 'to_venue' | 'from_venue';
   expiresInSec: number;
 }
 
-export type ReserveCategory = 'local' | 'airport' | 'executive';
+export type EventSportType = 'football' | 'cricket' | 'rugby' | 'concert' | 'boxing' | 'tennis';
+
+export type EventPhase = 'pre_match' | 'live' | 'full_time_surge';
+
+export interface UKLiveEvent {
+  id: string;
+  sport: EventSportType;
+  title: string;
+  venue: string;
+  city: string;
+  area: string;
+  coords: Coordinates;
+  attendance: number;
+  phase: EventPhase;
+  timeLabel: string;
+  kickoutMinutes: number;
+  surgeMinGbp: number;
+  surgeMaxGbp: number;
+  surgeBonusGbp: number;
+  surgeMultiplier: number;
+  pickupZoneHint: string;
+  reserveCount: number;
+  distanceMiles?: number;
+  isCustom?: boolean;
+}
+
+export type ReserveCategory = 'local' | 'airport' | 'executive' | 'event';
 
 export interface ReserveTrip {
   id: string;
@@ -213,6 +266,13 @@ export interface ReserveTrip {
   waitIncludedMin: number;
   pinCode?: string;
   riderNote?: string;
+  eventId?: string;
+  eventTitle?: string;
+  eventSport?: EventSportType;
+  eventVenue?: string;
+  eventSurgeBonus?: number;
+  pickupZoneHint?: string;
+  tripDirection?: 'to_venue' | 'from_venue';
   status: 'available' | 'scheduled';
 }
 
@@ -239,6 +299,11 @@ export interface SurgeZone {
   coords: Coordinates;
   intensity: 'high' | 'medium' | 'low';
   radius: number;
+  eventId?: string;
+  eventSport?: EventSportType;
+  eventSurgeGbp?: number;
+  subtitle?: string;
+  isActiveEvent?: boolean;
 }
 
 export interface BusySoonZone {

@@ -32,6 +32,7 @@ import {
   SlidersHorizontal,
   Sun,
   Timer,
+  Trophy,
   User,
   Vibrate,
   VibrateOff,
@@ -52,7 +53,7 @@ import { InboxView } from './components/InboxView';
 import { MapReportModal } from './components/MapReportModal';
 import { MenuView } from './components/MenuView';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { OpportunitiesModal } from './components/OpportunitiesModal';
+import { OpportunitiesModal, OpportunitiesSection } from './components/OpportunitiesModal';
 import { PermissionsModal } from './components/PermissionsModal';
 import { PreferencesSheet } from './components/PreferencesSheet';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -97,11 +98,14 @@ import {
   InsurancePolicyInfo,
   MainTab,
   MapReportCategory,
+  NavRoadStop,
+  TrafficLightPhase,
   MapReportPin,
   NavManeuverKind,
   NavProvider,
   PayoutRecord,
   PeakTimeSlotId,
+  EventSportType,
   ReserveTrip,
   SurgeZone,
   TripActivityEntry,
@@ -109,6 +113,7 @@ import {
   TripFilterRules,
   TripOffer,
   TripStage,
+  UKLiveEvent,
   UKWeatherCondition,
 } from './types/driver';
 import {
@@ -190,19 +195,26 @@ import {
 } from './utils/ukGeo';
 import {
   buildLocalOfferPool,
+  generateEventReserveTrips,
   generateLocalReserveTrips,
   generateLocalTripOffer,
   getResolvedLocalCityName,
   haversineMiles,
   prefetchLocalPlaces,
+  reserveTripToLiveOffer,
   ServicePrefsInput,
 } from './utils/localDispatch';
 import {
+  buildEventSurgeZones,
   computeUberProTier,
+  createNearbyCustomEvent,
   detectUKZoneSurcharge,
   getBusyEatsRestaurantsNear,
+  getEventPhaseLabel,
+  getEventSportLabel,
   getNearbyAirportQueuePin,
   getNearbyUKChargers,
+  getLiveUKEventsNear,
   getStickySurgeAtCoords,
   getUKDemandContext,
   getUKFuelStations,
@@ -210,6 +222,7 @@ import {
 import {
   buildFallbackUKRoute,
   fetchUKRoute,
+  generateRouteRoadStops,
   speakNavInstruction,
 } from './utils/ukRouting';
 import { carBluetoothMedia } from './utils/carBluetoothMedia';
@@ -387,6 +400,8 @@ export default function App() {
   const [showMapLayersPopover, setShowMapLayersPopover] = useState<boolean>(false);
   const [showRadarList, setShowRadarList] = useState<boolean>(false);
   const [radarMatchingId, setRadarMatchingId] = useState<string | null>(null);
+  const [radarMatchingOffer, setRadarMatchingOffer] = useState<TripOffer | null>(null);
+  const [radarMatchingSecLeft, setRadarMatchingSecLeft] = useState<number>(0);
   const [showStopMenu, setShowStopMenu] = useState<boolean>(false);
   const [statusSwapOnline, setStatusSwapOnline] = useState<boolean>(false);
   const [radarBatchIdx, setRadarBatchIdx] = useState<number>(0);
@@ -400,6 +415,14 @@ export default function App() {
   );
   const [simSpeedMph, setSimSpeedMph] = useState<number>(0);
   const [navNowMs, setNavNowMs] = useState<number>(() => Date.now());
+  const [navRoadStopState, setNavRoadStopState] = useState<{
+    stop: NavRoadStop;
+    mode: 'approaching' | 'holding';
+    remainingSec: number;
+    distanceYards: number;
+    lightPhase: TrafficLightPhase;
+  } | null>(null);
+  const [passedRoadStopIds, setPassedRoadStopIds] = useState<string[]>([]);
   const [shiftSummary, setShiftSummary] = useState<ShiftSummaryData | null>(null);
 
   const anchoredToLastJobRef = useRef<boolean>(Boolean(savedSession?.anchoredToLastJob));
@@ -603,6 +626,10 @@ export default function App() {
 
   const [lockedSurgeBonus, setLockedSurgeBonus] = useState<number>(0);
   const [lockedSurgeLabel, setLockedSurgeLabel] = useState<string | null>(null);
+  const [customEvents, setCustomEvents] = useState<UKLiveEvent[]>([]);
+  const [activeEventId, setActiveEventId] = useState<string | null>(null);
+  const [selectedMapEventId, setSelectedMapEventId] = useState<string | null>(null);
+  const [reserveEventFilterId, setReserveEventFilterId] = useState<string | null>(null);
   const [airportQueue, setAirportQueue] = useState<{
     code: string;
     name: string;
@@ -799,8 +826,40 @@ export default function App() {
     ]
   );
 
+  const liveEvents = useMemo(
+    () => getLiveUKEventsNear(driverPos, getResolvedLocalCityName(driverPos), customEvents),
+    [driverPos, localGeoVersion, customEvents]
+  );
+
+  const activeEvent = useMemo(
+    () => (activeEventId ? liveEvents.find((ev) => ev.id === activeEventId) ?? null : null),
+    [liveEvents, activeEventId]
+  );
+
+  const selectedMapEvent = useMemo(
+    () => (selectedMapEventId ? liveEvents.find((ev) => ev.id === selectedMapEventId) ?? null : null),
+    [liveEvents, selectedMapEventId]
+  );
+
+  const combinedSurgeZones = useMemo(
+    () => [
+      ...INITIAL_SURGE_ZONES.filter((z) => z.kind !== 'event'),
+      ...buildEventSurgeZones(liveEvents, activeEventId),
+    ],
+    [liveEvents, activeEventId]
+  );
+
   const availableReserves = useMemo(() => {
-    const generated = generateLocalReserveTrips(
+    const prioritizedEvents = activeEvent
+      ? [activeEvent, ...liveEvents.filter((e) => e.id !== activeEvent.id)]
+      : liveEvents;
+    const eventReserves = generateEventReserveTrips(
+      prioritizedEvents,
+      driverPos,
+      reserveSeed,
+      servicePrefs
+    );
+    const standardReserves = generateLocalReserveTrips(
       driverPos,
       !anchoredToLastJobRef.current &&
         isWithinUKBounds(realCoords?.lat ?? 0, realCoords?.lng ?? 0)
@@ -810,8 +869,29 @@ export default function App() {
       6,
       servicePrefs
     );
-    return generated.filter((r) => !acceptedReserveIds.includes(r.id));
-  }, [driverPos, realCoords, reserveSeed, localGeoVersion, acceptedReserveIds, servicePrefs]);
+    return [...eventReserves, ...standardReserves].filter(
+      (r) => !acceptedReserveIds.includes(r.id)
+    );
+  }, [
+    liveEvents,
+    activeEvent,
+    driverPos,
+    realCoords,
+    reserveSeed,
+    localGeoVersion,
+    acceptedReserveIds,
+    servicePrefs,
+  ]);
+
+  const eventReserveCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const r of availableReserves) {
+      if (r.eventId) {
+        counts[r.eventId] = (counts[r.eventId] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }, [availableReserves]);
 
   // Sync Tailwind v4 class-based Night Mode onto <html>
   useEffect(() => {
@@ -843,7 +923,7 @@ export default function App() {
   const [showSafetyModal, setShowSafetyModal] = useState<boolean>(false);
   const [showPreferencesModal, setShowPreferencesModal] = useState<boolean>(false);
   const [opportunitiesModalMode, setOpportunitiesModalMode] = useState<
-    null | 'opportunities' | 'trends' | 'airports'
+    null | OpportunitiesSection
   >(null);
 
   // Toast feedback
@@ -1637,6 +1717,7 @@ export default function App() {
         destination,
         isEV: Boolean(activeAccount?.isEV),
         acceptCashJobs: preferences.acceptCashJobs ?? true,
+        activeEvent,
       });
       const second = generateLocalTripOffer({
         anchorCoords: driverPosRef.current,
@@ -1652,6 +1733,7 @@ export default function App() {
         destination,
         isEV: Boolean(activeAccount?.isEV),
         acceptCashJobs: preferences.acceptCashJobs ?? true,
+        activeEvent,
       });
       setRadarOffers([first, second]);
     },
@@ -1663,6 +1745,7 @@ export default function App() {
       destination,
       activeAccount?.isEV,
       servicePrefs,
+      activeEvent,
       lockedSurgeBonus,
       activeBoostBonus,
       ledger.ccPaidDateKey,
@@ -1673,6 +1756,9 @@ export default function App() {
   useEffect(() => {
     if (onlineStatus !== 'online' || radarOffers.length === 0) {
       setRadarRefreshSecLeft(60);
+      return;
+    }
+    if (radarMatchingOffer !== null) {
       return;
     }
 
@@ -1691,7 +1777,7 @@ export default function App() {
     }, 1000);
 
     return () => clearInterval(tick);
-  }, [onlineStatus, radarOffers.length, rotateRadarOffers]);
+  }, [onlineStatus, radarOffers.length, radarMatchingOffer, rotateRadarOffers]);
 
   // Job request timer when online, idle, and not on Coffee Break
   useEffect(() => {
@@ -1700,14 +1786,17 @@ export default function App() {
       isOnBreak ||
       tripStage !== 'idle' ||
       pendingOffer ||
-      showRadarList
+      showRadarList ||
+      radarMatchingOffer
     ) {
       setNextOfferSecLeft(null);
       return;
     }
 
-    const span = Math.max(1, demandContext.dispatchMaxSec - demandContext.dispatchMinSec + 1);
-    const randomDelaySec = demandContext.dispatchMinSec + Math.floor(Math.random() * span);
+    const minDelay = activeEvent ? Math.max(3, demandContext.dispatchMinSec - 2) : demandContext.dispatchMinSec;
+    const maxDelay = activeEvent ? Math.max(6, demandContext.dispatchMaxSec - 4) : demandContext.dispatchMaxSec;
+    const span = Math.max(1, maxDelay - minDelay + 1);
+    const randomDelaySec = minDelay + Math.floor(Math.random() * span);
     setNextOfferSecLeft(randomDelaySec);
 
     const countdownInterval = setInterval(() => {
@@ -1715,21 +1804,28 @@ export default function App() {
         if (prev === null) return null;
         if (prev <= 1) {
           clearInterval(countdownInterval);
-          const next = generateLocalTripOffer({
-            anchorCoords: driverPosRef.current,
-            realLatLng: getActiveGpsLatLng(),
-            seedIndex: offerIndex,
-            includeIntercity: preferences.intercity,
-            servicePrefs,
-            surgeLockedBonus: lockedSurgeBonus,
-            boostBonus: activeBoostBonus,
-            ccAlreadyPaidToday: ledger.ccPaidDateKey === todayDateKey,
-            airportQueueCode: airportQueue?.position === 1 ? airportQueue.code : undefined,
-            areaPreference: preferences.areaPreference,
-            destination,
-            isEV: Boolean(activeAccount?.isEV),
-            acceptCashJobs: preferences.acceptCashJobs ?? true,
-          });
+          const matchingEventReserve =
+            activeEvent && offerIndex % 3 === 2
+              ? availableReserves.find((r) => r.eventId === activeEvent.id)
+              : undefined;
+          const next = matchingEventReserve
+            ? reserveTripToLiveOffer(matchingEventReserve)
+            : generateLocalTripOffer({
+                anchorCoords: driverPosRef.current,
+                realLatLng: getActiveGpsLatLng(),
+                seedIndex: offerIndex,
+                includeIntercity: preferences.intercity,
+                servicePrefs,
+                surgeLockedBonus: lockedSurgeBonus,
+                boostBonus: activeBoostBonus,
+                ccAlreadyPaidToday: ledger.ccPaidDateKey === todayDateKey,
+                airportQueueCode: airportQueue?.position === 1 ? airportQueue.code : undefined,
+                areaPreference: preferences.areaPreference,
+                destination,
+                isEV: Boolean(activeAccount?.isEV),
+                acceptCashJobs: preferences.acceptCashJobs ?? true,
+                activeEvent,
+              });
           setOfferIndex((i) => i + 1);
           const passesFilter = matchesTripFilter(next, preferences.tripFilter);
 
@@ -1739,7 +1835,7 @@ export default function App() {
             return null;
           }
 
-          if (preferences.autoAccept && next.type === 'exclusive' && passesFilter) {
+          if (preferences.autoAccept && next.type === 'exclusive' && !next.isReserveOffer && passesFilter) {
             recordOfferDecision(next, 'accepted');
             uberSounds.play('accept');
             triggerHaptic('accept');
@@ -1766,7 +1862,11 @@ export default function App() {
             setPendingOffer(next);
             pushDriverAlert(
               `${
-                next.paymentMethod === 'cash'
+                next.isReserveOffer
+                  ? 'Uber Reserve'
+                  : next.eventVenue
+                  ? 'Event Surge'
+                  : next.paymentMethod === 'cash'
                   ? 'Cash · Metered'
                   : next.isIntercity
                   ? 'Intercity'
@@ -1792,6 +1892,7 @@ export default function App() {
     tripStage,
     pendingOffer,
     showRadarList,
+    radarMatchingOffer,
     offerIndex,
     preferences.intercity,
     preferences.autoAccept,
@@ -1801,6 +1902,8 @@ export default function App() {
     destination,
     activeAccount?.isEV,
     servicePrefs,
+    activeEvent,
+    availableReserves,
     demandContext.dispatchMinSec,
     demandContext.dispatchMaxSec,
     lockedSurgeBonus,
@@ -1816,16 +1919,16 @@ export default function App() {
     recordOfferDecision,
   ]);
 
-  // Sticky Surge Lock when driver enters a surge zone while online & idle
+  // Sticky Surge Lock when driver enters a surge or event zone while online & idle
   useEffect(() => {
     if (onlineStatus !== 'online' || tripStage !== 'idle') return;
-    const hit = getStickySurgeAtCoords(driverPos, INITIAL_SURGE_ZONES);
+    const hit = getStickySurgeAtCoords(driverPos, combinedSurgeZones);
     if (hit && hit.bonusAmount > lockedSurgeBonus) {
       setLockedSurgeBonus(hit.bonusAmount);
       setLockedSurgeLabel(hit.zoneLabel);
-      showToast(`Sticky Surge Locked: +£${hit.bonusAmount.toFixed(2)} guaranteed on next trip`);
+      showToast(`Surge Locked: +£${hit.bonusAmount.toFixed(2)} guaranteed on next trip`);
     }
-  }, [driverPos, onlineStatus, tripStage, lockedSurgeBonus, showToast]);
+  }, [driverPos, combinedSurgeZones, onlineStatus, tripStage, lockedSurgeBonus, showToast]);
 
   // Live Airport FIFO Waiting Queue progression near UK airport bays
   useEffect(() => {
@@ -2181,6 +2284,26 @@ export default function App() {
   rushNavRef.current = preferences.rushNav;
   const navProgressRef = useRef<number>(navProgress);
   const prevNavLegSigRef = useRef<string>(`${activeTrip?.id ?? ''}|${tripStage}|${stopVisited}`);
+  const passedRoadStopIdsRef = useRef<Set<string>>(new Set());
+  const holdingRoadStopRef = useRef<{ stop: NavRoadStop; remainingSec: number } | null>(null);
+  const skipRoadStopRef = useRef<boolean>(false);
+
+  const routeRoadStops = useMemo<NavRoadStop[]>(() => {
+    if (
+      !activeTrip ||
+      (tripStage !== 'pickup' && tripStage !== 'enroute') ||
+      !activeRoute ||
+      activeRoute.polyline.length < 2
+    ) {
+      return [];
+    }
+    return generateRouteRoadStops(
+      activeRoute.polyline,
+      `${activeTrip.id}|${tripStage}|${stopVisited}`,
+      Boolean(activeTrip.isIntercity),
+      tripStage === 'pickup'
+    );
+  }, [activeTrip, tripStage, activeRoute, stopVisited]);
 
   useEffect(() => {
     const nextSig = `${activeTrip?.id ?? ''}|${tripStage}|${stopVisited}`;
@@ -2189,6 +2312,17 @@ export default function App() {
       navProgressRef.current = 0;
       setNavProgress(0);
       setSimSpeedMph(0);
+      passedRoadStopIdsRef.current = new Set();
+      holdingRoadStopRef.current = null;
+      skipRoadStopRef.current = false;
+      setPassedRoadStopIds([]);
+      setNavRoadStopState(null);
+    } else if (tripStage !== 'pickup' && tripStage !== 'enroute') {
+      passedRoadStopIdsRef.current = new Set();
+      holdingRoadStopRef.current = null;
+      skipRoadStopRef.current = false;
+      setPassedRoadStopIds([]);
+      setNavRoadStopState(null);
     }
   }, [activeTrip?.id, tripStage, stopVisited]);
 
@@ -2243,8 +2377,11 @@ export default function App() {
     let rafId = 0;
     let lastTime = performance.now();
     let lastUiSync = lastTime;
+    let lastStopUiSync = 0;
+    let hadStopBanner = false;
     let lastWpSynced = -1;
     let currentSpeedMph = 0;
+    const legMiles = Math.max(0.25, isPickup ? activeTrip.pickupMiles : activeTrip.tripMiles);
 
     const stepFrame = (now: number) => {
       const dtSec = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
@@ -2252,6 +2389,106 @@ export default function App() {
 
       const prog = navProgressRef.current;
       if (prog < 1) {
+        // Active road-stop hold (traffic lights, stop signs, roadworks, zebra crossing)
+        const activeHold = holdingRoadStopRef.current;
+        if (activeHold) {
+          if (skipRoadStopRef.current) {
+            skipRoadStopRef.current = false;
+            passedRoadStopIdsRef.current.add(activeHold.stop.id);
+            holdingRoadStopRef.current = null;
+            setPassedRoadStopIds(Array.from(passedRoadStopIdsRef.current));
+            hadStopBanner = false;
+            setNavRoadStopState(null);
+          } else {
+            activeHold.remainingSec = Math.max(0, activeHold.remainingSec - dtSec);
+            currentSpeedMph += (0 - currentSpeedMph) * (1 - Math.exp(-dtSec * 9.5));
+            const lightPhase: TrafficLightPhase =
+              activeHold.remainingSec <= 0
+                ? 'green'
+                : activeHold.remainingSec <= 0.9
+                ? 'amber'
+                : 'red';
+
+            if (activeHold.remainingSec <= 0) {
+              passedRoadStopIdsRef.current.add(activeHold.stop.id);
+              holdingRoadStopRef.current = null;
+              setPassedRoadStopIds(Array.from(passedRoadStopIdsRef.current));
+              hadStopBanner = false;
+              setNavRoadStopState(null);
+            } else if (now - lastStopUiSync >= 120 || !hadStopBanner) {
+              lastStopUiSync = now;
+              hadStopBanner = true;
+              setSimSpeedMph(currentSpeedMph < 1 ? 0 : Math.round(currentSpeedMph));
+              setNavNowMs(Date.now());
+              setNavRoadStopState({
+                stop: activeHold.stop,
+                mode: 'holding',
+                remainingSec: activeHold.remainingSec,
+                distanceYards: 0,
+                lightPhase,
+              });
+            }
+            rafId = requestAnimationFrame(stepFrame);
+            return;
+          }
+        }
+
+        const nextStop = routeRoadStops.find(
+          (s) => !passedRoadStopIdsRef.current.has(s.id) && s.progress >= prog
+        );
+        let stopBrakeFactor = 1;
+        if (nextStop) {
+          const distProg = nextStop.progress - prog;
+          if (distProg <= 0.008) {
+            navProgressRef.current = nextStop.progress;
+            const holdSample = sampleAt(nextStop.progress);
+            setDriverPos({ x: holdSample.x, y: holdSample.y });
+            const holdDuration = rushNavRef.current
+              ? Math.max(1.1, nextStop.holdDurationSec / 2.8)
+              : nextStop.holdDurationSec;
+            holdingRoadStopRef.current = {
+              stop: nextStop,
+              remainingSec: holdDuration,
+            };
+            lastStopUiSync = now;
+            hadStopBanner = true;
+            setNavProgress(nextStop.progress);
+            setSimSpeedMph(0);
+            setNavRoadStopState({
+              stop: nextStop,
+              mode: 'holding',
+              remainingSec: holdDuration,
+              distanceYards: 0,
+              lightPhase: holdDuration <= 0.9 ? 'amber' : 'red',
+            });
+            rafId = requestAnimationFrame(stepFrame);
+            return;
+          }
+          if (distProg <= nextStop.slowRadius) {
+            const ratio = Math.max(0, Math.min(1, distProg / nextStop.slowRadius));
+            stopBrakeFactor = 0.24 + ratio * 0.76;
+            if (now - lastStopUiSync >= 120 || !hadStopBanner) {
+              lastStopUiSync = now;
+              hadStopBanner = true;
+              const rawYards = distProg * legMiles * 1760;
+              const distanceYards = Math.max(10, Math.round(rawYards / 10) * 10);
+              setNavRoadStopState({
+                stop: nextStop,
+                mode: 'approaching',
+                remainingSec: nextStop.holdDurationSec,
+                distanceYards,
+                lightPhase: 'red',
+              });
+            }
+          } else if (hadStopBanner) {
+            hadStopBanner = false;
+            setNavRoadStopState(null);
+          }
+        } else if (hadStopBanner) {
+          hadStopBanner = false;
+          setNavRoadStopState(null);
+        }
+
         const curSample = sampleAt(prog);
         const lookSample = sampleAt(Math.min(1, prog + 0.032));
         const dx = lookSample.x - curSample.x;
@@ -2276,7 +2513,7 @@ export default function App() {
         const launchRamp = prog < 0.08 ? 0.38 + (prog / 0.08) * 0.62 : 1;
         const arriveRamp = prog > 0.9 ? Math.max(0.28, (1 - prog) / 0.1) : 1;
         const rushMultiplier = rushNavRef.current ? 3.8 : 1;
-        const speedMult = launchRamp * arriveRamp * cornerFactor * rushMultiplier;
+        const speedMult = launchRamp * arriveRamp * cornerFactor * stopBrakeFactor * rushMultiplier;
 
         const nextProg = Math.min(1, prog + (dtSec / baseDurationSec) * speedMult);
         navProgressRef.current = nextProg;
@@ -2322,7 +2559,7 @@ export default function App() {
 
     rafId = requestAnimationFrame(stepFrame);
     return () => cancelAnimationFrame(rafId);
-  }, [activeTrip, tripStage, activeRoute, stopVisited]);
+  }, [activeTrip, tripStage, activeRoute, stopVisited, routeRoadStops]);
 
   // Real-time dynamic ETA, turn-by-turn instruction, distance-to-turn, lanes & UK speed limit
   const liveNav = useMemo(() => {
@@ -2837,6 +3074,93 @@ export default function App() {
 
   const handleAcceptOffer = useCallback(
     (offer: TripOffer) => {
+      // Live incoming Uber Reserve invitation saves directly to scheduled reserves
+      if (offer.isReserveOffer) {
+        const reserveId = offer.id.replace(/^live-reserve-/, '').replace(/-\d+$/, '');
+        const matchedAvailable = availableReserves.find((r) => r.id === reserveId);
+        const scheduledAtMs =
+          offer.reserveScheduledAtMs ??
+          matchedAvailable?.scheduledAtMs ??
+          Date.now() + 45 * 60 * 1000;
+        const scheduledTrip: ReserveTrip = matchedAvailable
+          ? { ...matchedAvailable, status: 'scheduled' }
+          : {
+              id: `res-${Date.now()}`,
+              category: offer.eventId ? 'event' : 'local',
+              serviceName:
+                offer.serviceName === 'Reserve · Comfort' ||
+                offer.serviceName === 'Reserve · Executive' ||
+                offer.serviceName === 'Reserve · UberXL'
+                  ? offer.serviceName
+                  : 'Reserve · UberX',
+              scheduledAtMs,
+              dayLabel: offer.reserveDayLabel ?? 'Today',
+              timeLabel: offer.reserveTimeLabel ?? 'Soon',
+              onlineByLabel: offer.reserveOnlineByLabel ?? '35 min before',
+              estimatedFare: offer.fare,
+              reserveFee: offer.reserveFee ?? 5.5,
+              rating: offer.rating,
+              riderName: offer.riderName,
+              riderTrips: offer.riderTrips,
+              pickupMinutes: offer.pickupMinutes,
+              pickupMiles: offer.pickupMiles,
+              pickupAddress: offer.pickupAddress,
+              pickupArea: offer.pickupArea,
+              dropoffAddress: offer.dropoffAddress,
+              dropoffArea: offer.dropoffArea,
+              tripMiles: offer.tripMiles,
+              tripMinutes: offer.tripMinutes,
+              pickupCoords: offer.pickupCoords,
+              dropoffCoords: offer.dropoffCoords,
+              waitIncludedMin: offer.reserveWaitIncludedMin ?? 20,
+              pinCode: offer.pinCode,
+              riderNote: offer.riderNote,
+              eventId: offer.eventId,
+              eventTitle: offer.eventTitle,
+              eventSport: offer.eventSport,
+              eventVenue: offer.eventVenue,
+              eventSurgeBonus: offer.surgeBonus,
+              tripDirection: offer.tripDirection,
+              status: 'scheduled',
+            };
+        recordOfferDecision(offer, 'accepted', 'reserve');
+        uberSounds.unlock();
+        uberSounds.play('accept');
+        triggerHaptic('accept');
+        setPendingOffer(null);
+        setShowRadarList(false);
+        setAcceptedReserveIds((prev) => (prev.includes(scheduledTrip.id) ? prev : [...prev, scheduledTrip.id]));
+        setScheduledReserves((prev) =>
+          prev.some((r) => r.id === scheduledTrip.id)
+            ? prev
+            : [scheduledTrip, ...prev].sort((a, b) => a.scheduledAtMs - b.scheduledAtMs)
+        );
+        if (googleUser?.emailVerified) {
+          const firestoreSafeReserve: ReserveTrip = {
+            ...scheduledTrip,
+            category: scheduledTrip.category === 'event' ? 'local' : scheduledTrip.category,
+          };
+          void syncWithOfflineQueue(
+            {
+              kind: 'reserve_booking',
+              dedupeKey: `res:${scheduledTrip.id}:scheduled`,
+              uid: googleUser.uid,
+              payload: { reserve: firestoreSafeReserve },
+            },
+            () => syncReserveBooking(googleUser.uid, firestoreSafeReserve)
+          );
+        }
+        setInAppBanner({
+          title: `Reserve confirmed · ${scheduledTrip.dayLabel}, ${scheduledTrip.timeLabel}`,
+          body: `${scheduledTrip.eventVenue || scheduledTrip.pickupArea} · £${scheduledTrip.estimatedFare.toFixed(2)} saved to your schedule.`,
+          onAction: () => {
+            setInAppBanner(null);
+            setActiveTab('reserve');
+          },
+        });
+        return;
+      }
+
       recordOfferDecision(
         offer,
         'accepted',
@@ -2850,6 +3174,8 @@ export default function App() {
       setPendingOffer(null);
       setShowRadarList(false);
       setRadarMatchingId(null);
+      setRadarMatchingOffer(null);
+      setRadarMatchingSecLeft(0);
       setRadarOffers([]);
       setQueuedOffer(null);
       setAcceptedNextOffer(null);
@@ -2878,7 +3204,14 @@ export default function App() {
       setActiveTab('home');
       setRecenterSignal((s) => s + 1);
     },
-    [activeAccount?.id, recordOfferDecision]
+    [
+      activeAccount?.id,
+      recordOfferDecision,
+      availableReserves,
+      googleUser?.emailVerified,
+      googleUser?.uid,
+      syncWithOfflineQueue,
+    ]
   );
 
   const handleDispatchIntercity = useCallback(() => {
@@ -3069,12 +3402,16 @@ export default function App() {
   const handleMoveToRadarMatch = useCallback(
     (offer: TripOffer) => {
       uberSounds.unlock();
+      uberSounds.play('dispatch');
+      triggerHaptic('accept');
       recordOfferReceived(offer);
       setPendingOffer(null);
-      setRadarOffers([offer]);
+      setShowRadarList(false);
+      setRadarOffers((prev) => (prev.some((o) => o.id === offer.id) ? prev : [offer, ...prev]));
       setRadarMatchingId(offer.id);
-      setShowRadarList(true);
-      showToast('Sent to Trip Radar — matching for 10s...');
+      setRadarMatchingOffer(offer);
+      setRadarMatchingSecLeft(6);
+      showToast('Matching in Trip Radar...');
     },
     [showToast, recordOfferReceived]
   );
@@ -3084,7 +3421,9 @@ export default function App() {
       recordOfferDecision(failedOffer, 'radar_lost', 'radar');
       uberSounds.play('decline');
       setRadarMatchingId(null);
-      setRadarOffers([]);
+      setRadarMatchingOffer(null);
+      setRadarMatchingSecLeft(0);
+      setRadarOffers((prev) => prev.filter((item) => item.id !== failedOffer.id));
       setShowRadarList(false);
       const next = generateLocalTripOffer({
         anchorCoords: driverPosRef.current,
@@ -3127,13 +3466,77 @@ export default function App() {
     ]
   );
 
+  // Background Trip Radar match countdown running while collapsed to the bottom pill
+  useEffect(() => {
+    if (!radarMatchingOffer) return;
+    if (onlineStatus !== 'online' || tripStage !== 'idle') {
+      setRadarMatchingOffer(null);
+      setRadarMatchingId(null);
+      setRadarMatchingSecLeft(0);
+      return;
+    }
+    if (radarMatchingSecLeft <= 0) return;
+
+    const timer = setInterval(() => {
+      setRadarMatchingSecLeft((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [radarMatchingOffer, radarMatchingSecLeft, onlineStatus, tripStage]);
+
+  // Resolve background Trip Radar match and promote matched jobs into a regular Exclusive offer card
+  useEffect(() => {
+    if (!radarMatchingOffer || radarMatchingSecLeft > 0) return;
+    const matched = radarMatchingOffer;
+    setRadarMatchingOffer(null);
+    setRadarMatchingId(null);
+    setRadarOffers((prev) => prev.filter((item) => item.id !== matched.id));
+
+    if (onlineStatus !== 'online' || tripStage !== 'idle') return;
+
+    if (Math.random() < 0.75) {
+      const promotedOffer: TripOffer = {
+        ...matched,
+        id: `matched-exclusive-${Date.now()}`,
+        type: 'exclusive',
+        expiresInSec: 15,
+      };
+      setShowRadarList(false);
+      recordOfferReceived(promotedOffer);
+      setPendingOffer(promotedOffer);
+      uberSounds.play('exclusiveDispatch');
+      triggerHaptic('dispatch');
+      pushDriverAlert(
+        `Matched · £${promotedOffer.fare.toFixed(2)}`,
+        `${promotedOffer.serviceName}${promotedOffer.merchantName ? ` (${promotedOffer.merchantName})` : ''} · ${promotedOffer.pickupArea} → ${promotedOffer.dropoffArea}`,
+        `offer-${promotedOffer.id}`,
+        () => setActiveTab('home')
+      );
+      showToast('Trip Radar matched — tap Accept to start');
+    } else {
+      handleRadarMatchFailed(matched);
+    }
+  }, [
+    radarMatchingOffer,
+    radarMatchingSecLeft,
+    onlineStatus,
+    tripStage,
+    recordOfferReceived,
+    pushDriverAlert,
+    showToast,
+    handleRadarMatchFailed,
+  ]);
+
   const handleDeclineOffer = useCallback(
     (offer: TripOffer) => {
       recordOfferDecision(offer, 'declined');
       uberSounds.play('decline');
       triggerHaptic('decline');
       setPendingOffer(null);
-      setRadarMatchingId(null);
+      if (radarMatchingId === offer.id) {
+        setRadarMatchingId(null);
+        setRadarMatchingOffer(null);
+        setRadarMatchingSecLeft(0);
+      }
       if (offer.type === 'exclusive' && activeAccount?.id) {
         setStreakCount(0);
         setAccounts((prev) =>
@@ -3152,7 +3555,7 @@ export default function App() {
         showToast('Request declined');
       }
     },
-    [activeAccount?.id, showToast, recordOfferDecision, streakCount]
+    [activeAccount?.id, radarMatchingId, showToast, recordOfferDecision, streakCount]
   );
 
   const handleAcceptReserve = useCallback(
@@ -3169,14 +3572,18 @@ export default function App() {
         );
       });
       if (googleUser?.emailVerified) {
+        const firestoreSafeReserve: ReserveTrip = {
+          ...scheduledTrip,
+          category: scheduledTrip.category === 'event' ? 'local' : scheduledTrip.category,
+        };
         void syncWithOfflineQueue(
           {
             kind: 'reserve_booking',
             dedupeKey: `res:${scheduledTrip.id}:scheduled`,
             uid: googleUser.uid,
-            payload: { reserve: scheduledTrip },
+            payload: { reserve: firestoreSafeReserve },
           },
-          () => syncReserveBooking(googleUser.uid, scheduledTrip)
+          () => syncReserveBooking(googleUser.uid, firestoreSafeReserve)
         );
       }
       showToast(`Reserve confirmed · ${trip.dayLabel}, ${trip.timeLabel}`);
@@ -3191,14 +3598,18 @@ export default function App() {
       const target = scheduledReserves.find((r) => r.id === tripId);
       setScheduledReserves((prev) => prev.filter((r) => r.id !== tripId));
       if (target && googleUser?.emailVerified) {
+        const firestoreSafeReserve: ReserveTrip = {
+          ...target,
+          category: target.category === 'event' ? 'local' : target.category,
+        };
         void syncWithOfflineQueue(
           {
             kind: 'reserve_booking',
             dedupeKey: `res:${target.id}:cancelled`,
             uid: googleUser.uid,
-            payload: { reserve: target, statusOverride: 'cancelled' },
+            payload: { reserve: firestoreSafeReserve, statusOverride: 'cancelled' },
           },
-          () => syncReserveBooking(googleUser.uid, target, 'cancelled')
+          () => syncReserveBooking(googleUser.uid, firestoreSafeReserve, 'cancelled')
         );
       }
       showToast('Reserve trip cancelled');
@@ -3226,14 +3637,18 @@ export default function App() {
       }
       setScheduledReserves((prev) => prev.filter((r) => r.id !== trip.id));
       if (googleUser?.emailVerified) {
+        const firestoreSafeReserve: ReserveTrip = {
+          ...trip,
+          category: trip.category === 'event' ? 'local' : trip.category,
+        };
         void syncWithOfflineQueue(
           {
             kind: 'reserve_booking',
             dedupeKey: `res:${trip.id}:completed`,
             uid: googleUser.uid,
-            payload: { reserve: trip, statusOverride: 'completed' },
+            payload: { reserve: firestoreSafeReserve, statusOverride: 'completed' },
           },
-          () => syncReserveBooking(googleUser.uid, trip, 'completed')
+          () => syncReserveBooking(googleUser.uid, firestoreSafeReserve, 'completed')
         );
       }
       const convertedOffer: TripOffer = {
@@ -3289,7 +3704,11 @@ export default function App() {
       recordOfferDecision(offer, 'declined', 'radar');
       uberSounds.play('decline');
       triggerHaptic('decline');
-      setRadarMatchingId(null);
+      if (radarMatchingId === offer.id) {
+        setRadarMatchingId(null);
+        setRadarMatchingOffer(null);
+        setRadarMatchingSecLeft(0);
+      }
       setRadarOffers((prev) => {
         const nextList = prev.filter((item) => item.id !== offer.id);
         if (nextList.length === 0) {
@@ -3299,7 +3718,7 @@ export default function App() {
       });
       showToast(`Declined ${offer.serviceName} (£${offer.fare.toFixed(2)})`);
     },
-    [showToast, recordOfferDecision]
+    [radarMatchingId, showToast, recordOfferDecision]
   );
 
   const handleArrivePickup = () => {
@@ -4644,13 +5063,132 @@ export default function App() {
     );
   };
 
+  const handleActivateEventSurge = useCallback(
+    (ev: UKLiveEvent) => {
+      uberSounds.unlock();
+      setActiveEventId(ev.id);
+      setSelectedMapEventId(null);
+      setLockedSurgeBonus((prev) => Math.max(prev, ev.surgeBonusGbp));
+      setLockedSurgeLabel(`${ev.venue} Event`);
+      driverPosRef.current = ev.coords;
+      anchoredToLastJobRef.current = true;
+      setDriverPos(ev.coords);
+      setActiveTab('home');
+      setOpportunitiesModalMode(null);
+      setRecenterSignal((s) => s + 1);
+      showToast(
+        `${getEventSportLabel(ev.sport)} surge active · ${ev.venue} (+£${ev.surgeBonusGbp.toFixed(0)} locked)`
+      );
+    },
+    [showToast]
+  );
+
+  const handleClearActiveEventSurge = useCallback(() => {
+    setActiveEventId(null);
+    setSelectedMapEventId(null);
+    showToast('Event surge target cleared');
+  }, [showToast]);
+
+  const handleSpawnNearbyEvent = useCallback(
+    (sport: EventSportType) => {
+      const city = getResolvedLocalCityName(driverPosRef.current);
+      const created = createNearbyCustomEvent(sport, driverPosRef.current, city, Date.now());
+      setCustomEvents((prev) => [created, ...prev.slice(0, 5)]);
+      setActiveEventId(created.id);
+      setLockedSurgeBonus((prev) => Math.max(prev, created.surgeBonusGbp));
+      setLockedSurgeLabel(`${created.venue} Event`);
+      setReserveSeed((s) => s + 1);
+      setRecenterSignal((s) => s + 1);
+      showToast(
+        `Live ${getEventSportLabel(sport)} surge spawned at ${created.venue} (+£${created.surgeBonusGbp.toFixed(0)}) with Reserve jobs`
+      );
+    },
+    [showToast]
+  );
+
+  const handleDispatchEventReservePing = useCallback(
+    (ev: UKLiveEvent) => {
+      uberSounds.unlock();
+      const eventPool = generateEventReserveTrips([ev], driverPosRef.current, reserveSeed + offerIndex, servicePrefs);
+      const picked = eventPool[0];
+      if (!picked) return;
+      const liveOffer = reserveTripToLiveOffer(picked);
+      setOfferIndex((i) => i + 1);
+      if (onlineStatus === 'offline') {
+        setOnlineStatus('online');
+        setOnlineStartedAt(Date.now());
+        setOnlineElapsedSec(0);
+      }
+      setSelectedMapEventId(null);
+      setOpportunitiesModalMode(null);
+      setShowRadarList(false);
+      setActiveTab('home');
+      recordOfferReceived(liveOffer);
+      setPendingOffer(liveOffer);
+      uberSounds.play('highSurgeDispatch');
+      triggerHaptic('dispatch');
+    },
+    [reserveSeed, offerIndex, servicePrefs, onlineStatus, recordOfferReceived]
+  );
+
+  const handleDispatchEventJobNow = useCallback(
+    (ev: UKLiveEvent) => {
+      uberSounds.unlock();
+      setActiveEventId(ev.id);
+      setLockedSurgeBonus((prev) => Math.max(prev, ev.surgeBonusGbp));
+      setLockedSurgeLabel(`${ev.venue} Event`);
+      const next = generateLocalTripOffer({
+        anchorCoords: ev.coords,
+        seedIndex: offerIndex + 1,
+        forceType: 'exclusive',
+        includeIntercity: false,
+        servicePrefs,
+        surgeLockedBonus: Math.max(lockedSurgeBonus, ev.surgeBonusGbp),
+        boostBonus: activeBoostBonus,
+        ccAlreadyPaidToday: ledger.ccPaidDateKey === todayDateKey,
+        isEV: Boolean(activeAccount?.isEV),
+        acceptCashJobs: preferences.acceptCashJobs ?? true,
+        activeEvent: ev,
+        forceEventPickup: true,
+      });
+      setOfferIndex((i) => i + 1);
+      if (onlineStatus === 'offline') {
+        setOnlineStatus('online');
+        setOnlineStartedAt(Date.now());
+        setOnlineElapsedSec(0);
+      }
+      setSelectedMapEventId(null);
+      setOpportunitiesModalMode(null);
+      setShowRadarList(false);
+      setActiveTab('home');
+      recordOfferReceived(next);
+      setPendingOffer(next);
+      uberSounds.play('highSurgeDispatch');
+      triggerHaptic('dispatch');
+    },
+    [
+      offerIndex,
+      servicePrefs,
+      lockedSurgeBonus,
+      activeBoostBonus,
+      ledger.ccPaidDateKey,
+      todayDateKey,
+      activeAccount?.isEV,
+      preferences.acceptCashJobs,
+      onlineStatus,
+      recordOfferReceived,
+    ]
+  );
+
   const handleSelectSurgeZone = (zone: SurgeZone) => {
     if (zone.kind === 'surge') {
       showToast(`Surge zone active: ${zone.label} minimum extra on next trip`);
     } else if (zone.kind === 'wait') {
       showToast(`Estimated wait time in this area: ${zone.label}`);
+    } else if (zone.kind === 'event' && zone.eventId) {
+      setSelectedMapEventId(zone.eventId);
     } else if (zone.kind === 'event') {
-      showToast('High demand nearby due to local UK event');
+      setOpportunitiesModalMode('events');
     } else {
       showToast('Busy pickup area (£££)');
     }
@@ -5259,10 +5797,14 @@ export default function App() {
             routePolyline={remainingRoutePolyline}
             fullRoutePolyline={activeRoute?.polyline}
             offerTripPolyline={offerTripRoute?.polyline}
-            surgeZones={INITIAL_SURGE_ZONES}
+            surgeZones={combinedSurgeZones}
             busySoonZones={BUSY_SOON_ZONES}
             busyRestaurants={busyRestaurants}
             mapReports={mapReports}
+            routeRoadStops={routeRoadStops}
+            activeRoadStopId={navRoadStopState?.stop.id ?? null}
+            activeRoadStopLight={navRoadStopState?.lightPhase ?? null}
+            passedRoadStopIds={passedRoadStopIds}
             destination={destination}
             showSurgeHeatmap={tripStage === 'idle'}
             recenterSignal={recenterSignal}
@@ -5579,6 +6121,76 @@ export default function App() {
                     <span>{nearbySpeedCamera.label}</span>
                   </div>
                 )}
+
+                {/* Active Navigation Road Stop Notice */}
+                {navRoadStopState && (
+                  <div className="pointer-events-auto px-3 py-1.5 rounded-xl bg-[#111111]/95 text-white border border-white/15 shadow-lg flex items-center gap-2.5 max-w-[340px]">
+                    <span className="shrink-0 flex items-center justify-center w-7 h-7">
+                      {navRoadStopState.stop.kind === 'traffic_light' && (
+                        <svg viewBox="0 0 24 36" className="w-5 h-7" aria-hidden="true">
+                          <rect x="4" y="1" width="16" height="34" rx="5" fill="#1F2937" stroke="#6B7280" strokeWidth="1.5" />
+                          <circle cx="12" cy="8.5" r="4" fill={navRoadStopState.lightPhase === 'red' ? '#EF4444' : '#451A1A'} />
+                          <circle cx="12" cy="18" r="4" fill={navRoadStopState.lightPhase === 'amber' ? '#F59E0B' : '#453411'} />
+                          <circle cx="12" cy="27.5" r="4" fill={navRoadStopState.lightPhase === 'green' ? '#10B981' : '#11382B'} />
+                        </svg>
+                      )}
+                      {navRoadStopState.stop.kind === 'stop_sign' && (
+                        <svg viewBox="0 0 32 32" className="w-6 h-6" aria-hidden="true">
+                          <polygon points="10,2 22,2 30,10 30,22 22,30 10,30 2,22 2,10" fill="#DC2626" stroke="#FFFFFF" strokeWidth="2" />
+                          <text x="16" y="19" textAnchor="middle" fill="#FFFFFF" fontSize="7.5" fontWeight="900">STOP</text>
+                        </svg>
+                      )}
+                      {navRoadStopState.stop.kind === 'roadworks' && (
+                        <svg viewBox="0 0 32 30" className="w-6 h-6" aria-hidden="true">
+                          <polygon points="16,2 30,27 2,27" fill="#FFFFFF" stroke="#DC2626" strokeWidth="3" strokeLinejoin="round" />
+                          <circle cx="16" cy="12" r="2.2" fill="#111111" />
+                          <path d="M12 22 L15 16 L18 18 L21 22 Z" fill="#111111" />
+                          <circle
+                            cx="25"
+                            cy="6"
+                            r="3.5"
+                            fill={navRoadStopState.lightPhase === 'amber' ? '#F59E0B' : navRoadStopState.lightPhase === 'green' ? '#10B981' : '#EF4444'}
+                            stroke="#111111"
+                            strokeWidth="1"
+                          />
+                        </svg>
+                      )}
+                      {navRoadStopState.stop.kind === 'zebra_crossing' && (
+                        <svg viewBox="0 0 32 32" className="w-6 h-6" aria-hidden="true">
+                          <rect x="2" y="4" width="28" height="24" rx="4" fill="#1F2937" stroke="#F59E0B" strokeWidth="2" />
+                          <rect x="6" y="8" width="4" height="16" fill="#FFFFFF" />
+                          <rect x="14" y="8" width="4" height="16" fill="#FFFFFF" />
+                          <rect x="22" y="8" width="4" height="16" fill="#FFFFFF" />
+                        </svg>
+                      )}
+                    </span>
+                    <div className="min-w-0 leading-tight">
+                      <div className="text-[12.5px] font-bold text-white whitespace-nowrap truncate">
+                        {navRoadStopState.stop.label}
+                      </div>
+                      <div className="text-[11px] font-semibold text-neutral-300 tabular-nums whitespace-nowrap">
+                        {navRoadStopState.mode === 'approaching'
+                          ? `Slowing · ${navRoadStopState.distanceYards} yd`
+                          : navRoadStopState.lightPhase === 'amber' &&
+                            (navRoadStopState.stop.kind === 'traffic_light' ||
+                              navRoadStopState.stop.kind === 'roadworks')
+                          ? 'Amber · Get ready'
+                          : `Stopped · ${Math.ceil(navRoadStopState.remainingSec)}s`}
+                      </div>
+                    </div>
+                    {navRoadStopState.mode === 'holding' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          skipRoadStopRef.current = true;
+                        }}
+                        className="ml-1 shrink-0 h-7 px-2.5 rounded-lg bg-white text-black text-[11.5px] font-extrabold active:scale-95 transition-transform"
+                      >
+                        Go
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             )
           )}
@@ -5653,16 +6265,22 @@ export default function App() {
                   return (
                     <button
                       type="button"
-                      onClick={() => setOpportunitiesModalMode('trends')}
+                      onClick={() => setOpportunitiesModalMode(activeEvent ? 'events' : 'trends')}
                       className="pointer-events-auto h-9 px-4 rounded-full bg-white/92 dark:bg-[#15171C]/92 backdrop-blur-xl text-black dark:text-white text-[12px] font-semibold shadow-[0_6px_20px_rgba(0,0,0,0.08)] border border-black/8 dark:border-white/10 flex items-center gap-1.5 whitespace-nowrap tabular-nums active:scale-95 transition-all max-w-full"
                     >
-                      <Flame className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+                      {activeEvent ? (
+                        <Trophy className="w-3.5 h-3.5 text-[#D91B5C] shrink-0" />
+                      ) : (
+                        <Flame className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+                      )}
                       <span className="truncate">
-                        {demandContext.activeSlotLabel} · {shiftHrs}h {shiftRemMin}m
-                        {!privacyHidden ? ` · £${estHourly}/hr` : ''}
-                        {streakCount > 0 ? ` · Streak ${streakCount}/3` : ''}
-                        {lockedSurgeBonus > 0 ? ` · +£${lockedSurgeBonus.toFixed(0)} Surge` : ''}
-                        {airportQueue ? ` · ${airportQueue.code} #${airportQueue.position}` : ''}
+                        {activeEvent
+                          ? `${activeEvent.venue} · +£${activeEvent.surgeBonusGbp.toFixed(0)} ${getEventSportLabel(activeEvent.sport)}`
+                          : `${demandContext.activeSlotLabel} · ${shiftHrs}h ${shiftRemMin}m${
+                              !privacyHidden ? ` · £${estHourly}/hr` : ''
+                            }${streakCount > 0 ? ` · Streak ${streakCount}/3` : ''}${
+                              lockedSurgeBonus > 0 ? ` · +£${lockedSurgeBonus.toFixed(0)} Surge` : ''
+                            }${airportQueue ? ` · ${airportQueue.code} #${airportQueue.position}` : ''}`}
                       </span>
                     </button>
                   );
@@ -5835,6 +6453,23 @@ export default function App() {
                           title="Intercity Job"
                         >
                           <Route className="w-4 h-4 text-[#7C3AED] dark:text-[#C4B5FD]" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMapToolsMenu(false);
+                            setOpportunitiesModalMode('events');
+                          }}
+                          className={`w-9 h-9 rounded-full flex items-center justify-center active:scale-95 transition-all ${
+                            activeEvent
+                              ? 'bg-[#D91B5C] text-white'
+                              : 'bg-[#D91B5C]/15 hover:bg-[#D91B5C]/25 text-[#D91B5C] dark:text-rose-400'
+                          }`}
+                          aria-label="Live event surges"
+                          title="Event Surges (Football, Cricket & more)"
+                        >
+                          <Trophy className="w-4 h-4" />
                         </button>
 
                         <button
@@ -6015,6 +6650,92 @@ export default function App() {
             </div>
           )}
 
+          {/* SELECTED MAP EVENT SURGE PREVIEW CARD */}
+          {selectedMapEvent && !pendingOffer && !showRadarList && tripStage === 'idle' && (
+            <div className="absolute inset-x-3 bottom-24 z-30 max-w-[440px] mx-auto">
+              <div className="bg-white dark:bg-[#141416] rounded-2xl shadow-2xl border border-black/10 dark:border-white/15 p-4 space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[12px] font-bold text-[#D91B5C] dark:text-rose-400 tabular-nums">
+                      {getEventSportLabel(selectedMapEvent.sport)} ·{' '}
+                      {getEventPhaseLabel(selectedMapEvent.phase)} ·{' '}
+                      {selectedMapEvent.attendance.toLocaleString()} fans
+                    </p>
+                    <h3 className="text-[16px] font-extrabold text-black dark:text-white mt-0.5 leading-snug truncate">
+                      {selectedMapEvent.title}
+                    </h3>
+                    <p className="text-[12.5px] text-[#545454] dark:text-neutral-400 mt-0.5 truncate">
+                      {selectedMapEvent.venue} · {selectedMapEvent.pickupZoneHint}
+                    </p>
+                  </div>
+                  <div className="flex items-start gap-2 shrink-0">
+                    <div className="text-right tabular-nums">
+                      <p className="text-[20px] font-extrabold text-black dark:text-white leading-none">
+                        +£{selectedMapEvent.surgeBonusGbp.toFixed(0)}
+                      </p>
+                      <p className="text-[11px] font-semibold text-[#05944F] mt-1">
+                        {selectedMapEvent.surgeMultiplier.toFixed(2)}x
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMapEventId(null)}
+                      className="w-10 h-10 rounded-xl bg-[#F3F3F3] dark:bg-white/10 hover:bg-[#E5E5E5] flex items-center justify-center"
+                      aria-label="Close event preview"
+                    >
+                      <X className="w-4 h-4 text-black dark:text-white" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      activeEventId === selectedMapEvent.id
+                        ? handleDispatchEventJobNow(selectedMapEvent)
+                        : handleActivateEventSurge(selectedMapEvent)
+                    }
+                    className="min-h-[44px] px-3 rounded-xl bg-black dark:bg-[#276EF1] hover:opacity-90 text-white text-[13px] font-bold whitespace-nowrap active:scale-[0.98] transition-all"
+                  >
+                    {activeEventId === selectedMapEvent.id ? 'Get Event Ride' : 'Target Surge'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDispatchEventReservePing(selectedMapEvent)}
+                    className="min-h-[44px] px-3 rounded-xl bg-[#F3F3F3] dark:bg-white/12 hover:bg-[#E6E6E6] dark:hover:bg-white/18 text-black dark:text-white text-[13px] font-bold whitespace-nowrap active:scale-[0.98] transition-all"
+                  >
+                    Reserve Offer
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between text-[12px] pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReserveEventFilterId(selectedMapEvent.id);
+                      setSelectedMapEventId(null);
+                      setActiveTab('reserve');
+                    }}
+                    className="font-bold text-[#276EF1] hover:underline"
+                  >
+                    View all Reserve jobs ({eventReserveCounts[selectedMapEvent.id] ?? selectedMapEvent.reserveCount})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedMapEventId(null);
+                      setOpportunitiesModalMode('events');
+                    }}
+                    className="font-semibold text-[#545454] dark:text-neutral-300 hover:underline"
+                  >
+                    All events
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* TRIP OFFER / TRIP RADAR OVERLAY */}
           {(pendingOffer || showRadarList) && tripStage === 'idle' && (
             <div className="absolute inset-x-3 bottom-4 z-40 max-w-[440px] mx-auto">
@@ -6026,13 +6747,13 @@ export default function App() {
                 onMoveToRadarMatch={handleMoveToRadarMatch}
                 onRadarMatchFailed={handleRadarMatchFailed}
                 initialMatchingId={radarMatchingId}
+                matchingSecLeft={radarMatchingSecLeft}
                 radarOffers={radarOffers}
                 showRadarList={showRadarList}
                 radarRefreshSecLeft={radarRefreshSecLeft}
                 onDeclineRadarItem={handleDeclineRadarItem}
                 onCloseRadarList={() => {
                   setShowRadarList(false);
-                  setRadarMatchingId(null);
                 }}
               />
             </div>
@@ -6228,25 +6949,56 @@ export default function App() {
                 </div>
 
                 {/* Centered Trip Radar Pill - hidden when no jobs */}
-                {onlineStatus === 'online' && radarOffers.length > 0 && (
-                  <div className="px-4 pb-3 flex items-center justify-center">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        radarOffers.forEach(recordOfferReceived);
-                        setShowRadarList(true);
-                      }}
-                      className="h-9 px-4 rounded-full bg-black dark:bg-[#276EF1] text-white text-[12.5px] font-bold flex items-center gap-2 hover:bg-neutral-800 dark:hover:bg-[#1E5CD4] active:scale-95 transition-all shadow-md tabular-nums"
-                    >
-                      <Radar className="w-3.5 h-3.5 text-[#5B9BF8] dark:text-white" />
-                      <span>Trip Radar ({radarOffers.length})</span>
-                      <span className="text-white/50">·</span>
-                      <span className="text-[11px] text-white/75">
-                        {radarRefreshSecLeft}s
-                      </span>
-                    </button>
-                  </div>
-                )}
+                {onlineStatus === 'online' &&
+                  (radarOffers.length > 0 || radarMatchingOffer !== null) && (
+                    <div className="px-4 pb-3 flex items-center justify-center">
+                      {(() => {
+                        const isMatching = radarMatchingOffer !== null;
+                        const isEatsMatch =
+                          isMatching &&
+                          (Boolean(radarMatchingOffer.merchantName) ||
+                            radarMatchingOffer.serviceName.toLowerCase().includes('eats'));
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              radarOffers.forEach(recordOfferReceived);
+                              setShowRadarList(true);
+                            }}
+                            className={`h-9 px-4 rounded-full text-white text-[12.5px] font-bold flex items-center gap-2 active:scale-95 transition-all shadow-md tabular-nums ${
+                              isMatching
+                                ? isEatsMatch
+                                  ? 'bg-[#06C167] hover:bg-[#05A85A]'
+                                  : 'bg-[#276EF1] hover:bg-[#1E5CD4]'
+                                : 'bg-black dark:bg-[#276EF1] hover:bg-neutral-800 dark:hover:bg-[#1E5CD4]'
+                            }`}
+                          >
+                            <Radar
+                              className={`w-3.5 h-3.5 ${
+                                isMatching
+                                  ? 'text-white animate-spin'
+                                  : 'text-[#5B9BF8] dark:text-white'
+                              }`}
+                            />
+                            {isMatching ? (
+                              <span>
+                                Matching · £{radarMatchingOffer.fare.toFixed(2)} ·{' '}
+                                {radarMatchingSecLeft}s
+                              </span>
+                            ) : (
+                              <>
+                                <span>Trip Radar ({radarOffers.length})</span>
+                                <span className="text-white/50">·</span>
+                                <span className="text-[11px] text-white/75">
+                                  {radarRefreshSecLeft}s
+                                </span>
+                              </>
+                            )}
+                          </button>
+                        );
+                      })()}
+                    </div>
+                  )}
               </div>
             </div>
           )}
@@ -6335,6 +7087,14 @@ export default function App() {
               localCity={getResolvedLocalCityName(driverPos)}
               availableReserves={availableReserves}
               scheduledReserves={scheduledReserves}
+              selectedEventId={reserveEventFilterId}
+              selectedEventLabel={
+                reserveEventFilterId
+                  ? liveEvents.find((e) => e.id === reserveEventFilterId)?.venue ?? null
+                  : null
+              }
+              onClearEventFilter={() => setReserveEventFilterId(null)}
+              onOpenEvents={() => setOpportunitiesModalMode('events')}
               onAcceptReserve={handleAcceptReserve}
               onCancelReserve={handleCancelReserve}
               onStartReserveTrip={handleStartReserveTrip}
@@ -6660,6 +7420,18 @@ export default function App() {
           onSelectPeakSlot={handleSelectPeakSlot}
           eatsEnabled={preferences.deliveries}
           cityName={currentJobCity}
+          liveEvents={liveEvents}
+          activeEventId={activeEventId}
+          eventReserveCounts={eventReserveCounts}
+          onActivateEvent={handleActivateEventSurge}
+          onClearActiveEvent={handleClearActiveEventSurge}
+          onSpawnNearbyEvent={handleSpawnNearbyEvent}
+          onViewEventReserves={(ev) => {
+            setReserveEventFilterId(ev.id);
+            setOpportunitiesModalMode(null);
+            setActiveTab('reserve');
+          }}
+          onDispatchEventReservePing={handleDispatchEventReservePing}
           onJoinAirportQueue={(code, airportName) => {
             setAirportQueue({
               code,

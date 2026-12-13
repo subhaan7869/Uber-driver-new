@@ -1,4 +1,11 @@
-import { ComputedRoute, Coordinates, NavManeuverKind, RouteStep } from '../types/driver';
+import {
+  ComputedRoute,
+  Coordinates,
+  NavManeuverKind,
+  NavRoadStop,
+  NavRoadStopKind,
+  RouteStep,
+} from '../types/driver';
 import { clampMapCoords, mapToLatLng, nearestUKCity, projectLatLngToMap } from './ukGeo';
 
 function osrmToManeuver(type?: string, modifier?: string): NavManeuverKind {
@@ -388,4 +395,130 @@ export function speakNavInstruction(text: string, enabled: boolean): void {
   } catch {
     // Ignore speech synthesis failures
   }
+}
+
+function hashSeedString(input: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+const ROAD_STOP_CATALOG: Record<
+  NavRoadStopKind,
+  { label: string; detail: string; holdDurationSec: number; slowRadius: number }
+> = {
+  traffic_light: {
+    label: 'Traffic lights',
+    detail: 'Signal-controlled junction',
+    holdDurationSec: 4.5,
+    slowRadius: 0.085,
+  },
+  stop_sign: {
+    label: 'STOP sign',
+    detail: 'Give way · Complete stop',
+    holdDurationSec: 2.5,
+    slowRadius: 0.075,
+  },
+  roadworks: {
+    label: 'Roadworks ahead',
+    detail: 'Temporary signals · Single lane',
+    holdDurationSec: 5.0,
+    slowRadius: 0.095,
+  },
+  zebra_crossing: {
+    label: 'Zebra crossing',
+    detail: 'Pedestrian crossing ahead',
+    holdDurationSec: 3.0,
+    slowRadius: 0.075,
+  },
+};
+
+export function generateRouteRoadStops(
+  polyline: Coordinates[],
+  seedKey: string,
+  isIntercity = false,
+  isPickup = false
+): NavRoadStop[] {
+  if (!polyline || polyline.length < 2) return [];
+
+  const cumDist: number[] = [0];
+  let totalLen = 0;
+  for (let i = 1; i < polyline.length; i++) {
+    totalLen += Math.hypot(
+      polyline[i].x - polyline[i - 1].x,
+      polyline[i].y - polyline[i - 1].y
+    );
+    cumDist.push(totalLen);
+  }
+  if (totalLen < 0.08) return [];
+
+  const sampleAt = (prog: number): Coordinates => {
+    const clamped = Math.max(0.05, Math.min(0.95, prog));
+    const targetD = clamped * totalLen;
+    let seg = 0;
+    while (seg < cumDist.length - 2 && cumDist[seg + 1] < targetD) {
+      seg++;
+    }
+    const span = Math.max(0.0001, cumDist[seg + 1] - cumDist[seg]);
+    const t = Math.max(0, Math.min(1, (targetD - cumDist[seg]) / span));
+    return {
+      x: polyline[seg].x + (polyline[seg + 1].x - polyline[seg].x) * t,
+      y: polyline[seg].y + (polyline[seg + 1].y - polyline[seg].y) * t,
+    };
+  };
+
+  const baseHash = hashSeedString(seedKey);
+  const anchors = isIntercity
+    ? [0.16, 0.5, 0.84]
+    : isPickup
+    ? baseHash % 2 === 0
+      ? [0.28, 0.68]
+      : [0.22, 0.52, 0.79]
+    : baseHash % 2 === 0
+    ? [0.18, 0.39, 0.62, 0.83]
+    : [0.16, 0.34, 0.52, 0.7, 0.86];
+
+  const urbanPool: NavRoadStopKind[] = [
+    'traffic_light',
+    'stop_sign',
+    'roadworks',
+    'traffic_light',
+    'zebra_crossing',
+    'traffic_light',
+    'roadworks',
+    'stop_sign',
+  ];
+  const intercityPool: NavRoadStopKind[] = ['traffic_light', 'roadworks', 'traffic_light'];
+
+  return anchors.map((anchor, idx) => {
+    const h = hashSeedString(`${seedKey}-${idx}`);
+    const jitter = (((h % 9) - 4) / 100) * 0.65;
+    const progress = Number(Math.max(0.14, Math.min(0.88, anchor + jitter)).toFixed(4));
+    const pool = isIntercity ? intercityPool : urbanPool;
+    // Guarantee variety on urban routes so users reliably experience lights, signs, and roadworks
+    const kind =
+      !isIntercity && idx === 0
+        ? 'traffic_light'
+        : !isIntercity && idx === 1
+        ? h % 2 === 0
+          ? 'stop_sign'
+          : 'roadworks'
+        : pool[(h + idx) % pool.length];
+    const meta = ROAD_STOP_CATALOG[kind];
+    const extraSec = kind === 'traffic_light' ? (h % 3) * 0.75 : kind === 'roadworks' ? (h % 2) * 1.0 : 0;
+
+    return {
+      id: `rstop-${idx}-${kind}`,
+      kind,
+      label: meta.label,
+      detail: meta.detail,
+      progress,
+      coords: sampleAt(progress),
+      holdDurationSec: Number((meta.holdDurationSec + extraSec).toFixed(1)),
+      slowRadius: meta.slowRadius,
+    };
+  });
 }

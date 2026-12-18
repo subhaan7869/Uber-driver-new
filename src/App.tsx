@@ -63,7 +63,7 @@ import { SafetyToolkitModal } from './components/SafetyToolkitModal';
 import { ShiftSummaryData, ShiftSummaryModal } from './components/ShiftSummaryModal';
 import { TripOfferModal } from './components/TripOfferModal';
 import { TripsMenuView } from './components/TripsMenuView';
-import { UberMap } from './components/UberMap';
+import { LiveNavFramePose, UberMap } from './components/UberMap';
 import { useFirebase } from './contexts/FirebaseContext';
 import {
   BUSY_SOON_ZONES,
@@ -2283,6 +2283,7 @@ export default function App() {
   const rushNavRef = useRef<boolean>(preferences.rushNav);
   rushNavRef.current = preferences.rushNav;
   const navProgressRef = useRef<number>(navProgress);
+  const liveNavFrameRef = useRef<((pose: LiveNavFramePose) => void) | null>(null);
   const prevNavLegSigRef = useRef<string>(`${activeTrip?.id ?? ''}|${tripStage}|${stopVisited}`);
   const passedRoadStopIdsRef = useRef<Set<string>>(new Set());
   const holdingRoadStopRef = useRef<{ stop: NavRoadStop; remainingSec: number } | null>(null);
@@ -2381,11 +2382,14 @@ export default function App() {
     let hadStopBanner = false;
     let lastWpSynced = -1;
     let currentSpeedMph = 0;
+    let accelFactor = 0.25;
+    let elapsedNavSec = 0;
     const legMiles = Math.max(0.25, isPickup ? activeTrip.pickupMiles : activeTrip.tripMiles);
 
     const stepFrame = (now: number) => {
       const dtSec = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
+      elapsedNavSec += dtSec;
 
       const prog = navProgressRef.current;
       if (prog < 1) {
@@ -2396,12 +2400,23 @@ export default function App() {
             skipRoadStopRef.current = false;
             passedRoadStopIdsRef.current.add(activeHold.stop.id);
             holdingRoadStopRef.current = null;
+            accelFactor = 0.16;
             setPassedRoadStopIds(Array.from(passedRoadStopIdsRef.current));
             hadStopBanner = false;
             setNavRoadStopState(null);
           } else {
             activeHold.remainingSec = Math.max(0, activeHold.remainingSec - dtSec);
-            currentSpeedMph += (0 - currentSpeedMph) * (1 - Math.exp(-dtSec * 9.5));
+            currentSpeedMph += (0 - currentSpeedMph) * (1 - Math.exp(-dtSec * 8.5));
+            const holdSample = sampleAt(prog);
+            liveNavFrameRef.current?.({
+              pos: { x: holdSample.x, y: holdSample.y },
+              heading: headingRef.current,
+              speedMph: currentSpeedMph < 0.8 ? 0 : currentSpeedMph,
+              progress: prog,
+              wpIdx: holdSample.wpIdx,
+              isBraking: true,
+              isStopped: currentSpeedMph < 1.5,
+            });
             const lightPhase: TrafficLightPhase =
               activeHold.remainingSec <= 0
                 ? 'green'
@@ -2412,10 +2427,11 @@ export default function App() {
             if (activeHold.remainingSec <= 0) {
               passedRoadStopIdsRef.current.add(activeHold.stop.id);
               holdingRoadStopRef.current = null;
+              accelFactor = 0.16;
               setPassedRoadStopIds(Array.from(passedRoadStopIdsRef.current));
               hadStopBanner = false;
               setNavRoadStopState(null);
-            } else if (now - lastStopUiSync >= 120 || !hadStopBanner) {
+            } else if (now - lastStopUiSync >= 140 || !hadStopBanner) {
               lastStopUiSync = now;
               hadStopBanner = true;
               setSimSpeedMph(currentSpeedMph < 1 ? 0 : Math.round(currentSpeedMph));
@@ -2437,11 +2453,13 @@ export default function App() {
           (s) => !passedRoadStopIdsRef.current.has(s.id) && s.progress >= prog
         );
         let stopBrakeFactor = 1;
+        let isApproachingStop = false;
         if (nextStop) {
           const distProg = nextStop.progress - prog;
           if (distProg <= 0.008) {
             navProgressRef.current = nextStop.progress;
             const holdSample = sampleAt(nextStop.progress);
+            driverPosRef.current = { x: holdSample.x, y: holdSample.y };
             setDriverPos({ x: holdSample.x, y: holdSample.y });
             const holdDuration = rushNavRef.current
               ? Math.max(1.1, nextStop.holdDurationSec / 2.8)
@@ -2454,6 +2472,15 @@ export default function App() {
             hadStopBanner = true;
             setNavProgress(nextStop.progress);
             setSimSpeedMph(0);
+            liveNavFrameRef.current?.({
+              pos: { x: holdSample.x, y: holdSample.y },
+              heading: headingRef.current,
+              speedMph: 0,
+              progress: nextStop.progress,
+              wpIdx: holdSample.wpIdx,
+              isBraking: true,
+              isStopped: true,
+            });
             setNavRoadStopState({
               stop: nextStop,
               mode: 'holding',
@@ -2465,9 +2492,12 @@ export default function App() {
             return;
           }
           if (distProg <= nextStop.slowRadius) {
+            isApproachingStop = true;
             const ratio = Math.max(0, Math.min(1, distProg / nextStop.slowRadius));
-            stopBrakeFactor = 0.24 + ratio * 0.76;
-            if (now - lastStopUiSync >= 120 || !hadStopBanner) {
+            // Smooth cosine-eased deceleration down to the stop line
+            const easedRatio = 0.5 - 0.5 * Math.cos(Math.PI * ratio);
+            stopBrakeFactor = 0.2 + easedRatio * 0.8;
+            if (now - lastStopUiSync >= 140 || !hadStopBanner) {
               lastStopUiSync = now;
               hadStopBanner = true;
               const rawYards = distProg * legMiles * 1760;
@@ -2489,37 +2519,61 @@ export default function App() {
           setNavRoadStopState(null);
         }
 
+        // Dual-point lookahead steering so turns & roundabouts feel fluid and natural
         const curSample = sampleAt(prog);
-        const lookSample = sampleAt(Math.min(1, prog + 0.032));
-        const dx = lookSample.x - curSample.x;
-        const dy = lookSample.y - curSample.y;
-        const lookDist = Math.hypot(dx, dy);
+        const nearSample = sampleAt(Math.min(1, prog + 0.022));
+        const farSample = sampleAt(Math.min(1, prog + 0.048));
+        const nearDx = nearSample.x - curSample.x;
+        const nearDy = nearSample.y - curSample.y;
+        const farDx = farSample.x - curSample.x;
+        const farDy = farSample.y - curSample.y;
+        const lookDist = Math.hypot(nearDx, nearDy);
 
         let cornerFactor = 1;
-        if (lookDist > 0.001) {
-          const targetAngle = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
-          const angDiff = Math.abs((((targetAngle - headingRef.current) % 360) + 540) % 360 - 180);
-          cornerFactor = Math.max(0.55, 1 - (angDiff / 90) * 0.42);
+        let isCornerBraking = false;
+        if (lookDist > 0.0005) {
+          const nearAngle = (Math.atan2(nearDy, nearDx) * 180) / Math.PI + 90;
+          const farAngle =
+            Math.hypot(farDx, farDy) > 0.0005
+              ? (Math.atan2(farDy, farDx) * 180) / Math.PI + 90
+              : nearAngle;
+          const leadDiff = ((((farAngle - nearAngle) % 360) + 540) % 360) - 180;
+          const targetAngle = nearAngle + leadDiff * 0.34;
+          const angDiff = Math.abs(((((targetAngle - headingRef.current) % 360) + 540) % 360) - 180);
+          isCornerBraking = angDiff > 18;
+          cornerFactor = Math.max(0.48, 1 - (angDiff / 85) * 0.48);
+          const steerRate = rushNavRef.current ? 7.8 : 5.6;
           const smoothHeading = lerpAngle(
             headingRef.current,
             targetAngle,
-            1 - Math.exp(-dtSec * 6.5)
+            1 - Math.exp(-dtSec * steerRate)
           );
           headingRef.current = smoothHeading;
-          setDriverHeading(smoothHeading);
         }
 
-        // Gentle launch & arrival braking profile + optional Rush Nav multiplier
-        const launchRamp = prog < 0.08 ? 0.38 + (prog / 0.08) * 0.62 : 1;
-        const arriveRamp = prog > 0.9 ? Math.max(0.28, (1 - prog) / 0.1) : 1;
+        // Progressive pull-away acceleration after launch or road stops
+        accelFactor += (1 - accelFactor) * (1 - Math.exp(-dtSec * (rushNavRef.current ? 3.2 : 1.35)));
+        const launchRamp = prog < 0.07 ? 0.35 + (prog / 0.07) * 0.65 : 1;
+        const arriveRamp =
+          prog > 0.89
+            ? Math.max(0.22, 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, (1 - prog) / 0.11)))
+            : 1;
         const rushMultiplier = rushNavRef.current ? 3.8 : 1;
-        const speedMult = launchRamp * arriveRamp * cornerFactor * stopBrakeFactor * rushMultiplier;
+        const naturalFlow = 1 + Math.sin(elapsedNavSec * 0.9) * 0.04;
+        const speedMult =
+          accelFactor *
+          launchRamp *
+          arriveRamp *
+          cornerFactor *
+          stopBrakeFactor *
+          naturalFlow *
+          rushMultiplier;
 
         const nextProg = Math.min(1, prog + (dtSec / baseDurationSec) * speedMult);
         navProgressRef.current = nextProg;
 
         const nextSample = sampleAt(nextProg);
-        setDriverPos({ x: nextSample.x, y: nextSample.y });
+        driverPosRef.current = { x: nextSample.x, y: nextSample.y };
 
         // Determine active route step + realistic UK speedometer mph
         const steps = activeRoute?.steps ?? [];
@@ -2533,8 +2587,20 @@ export default function App() {
           activeTrip.isIntercity && !isPickup
             ? 70
             : steps[activeStepIdx]?.speedLimitMph ?? 30;
-        const targetMph = nextProg >= 0.995 ? 0 : limitMph * (0.94 * speedMult);
-        currentSpeedMph += (targetMph - currentSpeedMph) * (1 - Math.exp(-dtSec * 4.5));
+        const speedScale = Math.min(1.04, speedMult / (rushNavRef.current ? 3.8 : 1));
+        const targetMph = nextProg >= 0.995 ? 0 : Math.max(0, limitMph * 0.95 * speedScale);
+        currentSpeedMph += (targetMph - currentSpeedMph) * (1 - Math.exp(-dtSec * 4.2));
+
+        // Imperative 60fps map update (zero React re-renders per frame!)
+        liveNavFrameRef.current?.({
+          pos: { x: nextSample.x, y: nextSample.y },
+          heading: headingRef.current,
+          speedMph: currentSpeedMph,
+          progress: nextProg,
+          wpIdx: nextSample.wpIdx,
+          isBraking: isApproachingStop || isCornerBraking || prog > 0.92,
+          isStopped: false,
+        });
 
         if (nextSample.wpIdx !== lastWpSynced) {
           lastWpSynced = nextSample.wpIdx;
@@ -2544,8 +2610,11 @@ export default function App() {
           }
         }
 
-        if (now - lastUiSync > 180 || nextProg >= 1) {
+        // Sync React HUD state cleanly at ~6Hz (and immediately on arrival)
+        if (now - lastUiSync >= 165 || nextProg >= 1) {
           lastUiSync = now;
+          setDriverPos({ x: nextSample.x, y: nextSample.y });
+          setDriverHeading(headingRef.current);
           setNavProgress(nextProg);
           setSimSpeedMph(Math.max(0, Math.round(currentSpeedMph)));
           setNavNowMs(Date.now());
@@ -2710,17 +2779,20 @@ export default function App() {
     }
 
     queuedForTripIdRef.current = activeTrip.id;
-    const candidate = generateLocalTripOffer({
-      anchorCoords: activeTrip.dropoffCoords,
-      seedIndex: offerIndex + 1,
-      includeIntercity: preferences.intercity,
-      servicePrefs,
-      boostBonus: activeBoostBonus,
-      ccAlreadyPaidToday: ledger.ccPaidDateKey === todayDateKey,
-      areaPreference: preferences.areaPreference,
-      destination,
-      isEV: Boolean(activeAccount?.isEV),
-    });
+    const candidate: TripOffer = {
+      ...generateLocalTripOffer({
+        anchorCoords: activeTrip.dropoffCoords,
+        seedIndex: offerIndex + 1,
+        includeIntercity: preferences.intercity,
+        servicePrefs,
+        boostBonus: activeBoostBonus,
+        ccAlreadyPaidToday: ledger.ccPaidDateKey === todayDateKey,
+        areaPreference: preferences.areaPreference,
+        destination,
+        isEV: Boolean(activeAccount?.isEV),
+      }),
+      expiresInSec: 22,
+    };
     recordOfferReceived(candidate);
     setQueuedOffer(candidate);
     uberSounds.play(candidate.type === 'exclusive' ? 'exclusiveDispatch' : 'dispatch');
@@ -5826,11 +5898,13 @@ export default function App() {
               (tripStage === 'idle' && (Boolean(pendingOffer) || showRadarList)) ||
               (tripStage !== 'idle' &&
                 (isTripSheetExpanded ||
+                  Boolean(queuedOffer) ||
                   tripStage === 'waiting' ||
                   tripStage === 'stop_wait' ||
                   tripStage === 'dropoff_arrived' ||
                   tripStage === 'completed'))
             }
+            liveNavFrameRef={liveNavFrameRef}
             onSelectSurgeZone={handleSelectSurgeZone}
             onSelectBusySoonZone={handleSelectBusySoonZone}
             onSelectBusyRestaurant={(rest) => {
@@ -6759,9 +6833,37 @@ export default function App() {
             </div>
           )}
 
+          {/* FULL SMART DROP-OFF JOB CARD OVERLAY (Easier to read while finishing a trip) */}
+          {queuedOffer && tripStage === 'enroute' && (
+            <div className="absolute inset-x-3 bottom-3 sm:bottom-6 z-50 max-w-[440px] mx-auto pb-[env(safe-area-inset-bottom,0px)]">
+              <TripOfferModal
+                offer={queuedOffer}
+                tripFilter={preferences.tripFilter}
+                isQueuedSmartDropoff={true}
+                onAccept={(offer) => {
+                  recordOfferDecision(offer, 'accepted', 'queued');
+                  uberSounds.play('accept');
+                  setAcceptedNextOffer(offer);
+                  setQueuedOffer(null);
+                  showToast(`Next trip queued (${offer.serviceName}) · Starts after drop-off`);
+                }}
+                onDecline={(offer) => {
+                  recordOfferDecision(offer, 'declined', 'queued');
+                  uberSounds.play('decline');
+                  setQueuedOffer(null);
+                  showToast('Smart Drop-Off trip declined');
+                }}
+              />
+            </div>
+          )}
+
           {/* ACTIVE TRIP SHEET OVERLAY */}
           {activeTrip && tripStage !== 'idle' && (
-            <div className="absolute inset-x-0 bottom-2 sm:bottom-6 sm:inset-x-4 z-40 max-w-[460px] mx-auto pb-[env(safe-area-inset-bottom,0px)]">
+            <div
+              className={`absolute inset-x-0 bottom-2 sm:bottom-6 sm:inset-x-4 z-40 max-w-[460px] mx-auto pb-[env(safe-area-inset-bottom,0px)] transition-opacity duration-200 ${
+                queuedOffer && tripStage === 'enroute' ? 'opacity-0 pointer-events-none' : 'opacity-100'
+              }`}
+            >
               <ActiveTripSheet
                 trip={activeTrip}
                 stage={tripStage}

@@ -63,6 +63,17 @@ interface UberMapProps {
   onSelectBusySoonZone?: (zone: BusySoonZone) => void;
   onSelectBusyRestaurant?: (restaurant: BusyRestaurantPin) => void;
   onToggleMapLayers?: () => void;
+  liveNavFrameRef?: React.MutableRefObject<((pose: LiveNavFramePose) => void) | null>;
+}
+
+export interface LiveNavFramePose {
+  pos: Coordinates;
+  heading: number;
+  speedMph: number;
+  progress: number;
+  wpIdx: number;
+  isBraking?: boolean;
+  isStopped?: boolean;
 }
 
 // Keyless OpenFreeMap Carto-style vector tiles (full global coverage, zero API key required)
@@ -463,6 +474,7 @@ export const UberMap: React.FC<UberMapProps> = ({
   onSelectBusySoonZone,
   onSelectBusyRestaurant,
   onToggleMapLayers,
+  liveNavFrameRef,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -497,8 +509,29 @@ export const UberMap: React.FC<UberMapProps> = ({
   manualPanRef.current = hasManualPan;
 
   const currentNightModeRef = useRef(nightMode);
+  const driverPosRef = useRef(driverPos);
+  driverPosRef.current = driverPos;
   const driverHeadingRef = useRef(driverHeading);
   driverHeadingRef.current = driverHeading;
+  const routePolylineRef = useRef(routePolyline);
+  routePolylineRef.current = routePolyline;
+  const fullRoutePolylineRef = useRef(fullRoutePolyline);
+  fullRoutePolylineRef.current = fullRoutePolyline;
+  const isNavigatingActiveRef = useRef(false);
+  const isNav3DActiveRef = useRef(false);
+  const isIntercityActiveRef = useRef(false);
+  const routeOverviewModeRef = useRef(routeOverviewMode);
+  routeOverviewModeRef.current = routeOverviewMode;
+  const activeTripRef = useRef(activeTrip);
+  activeTripRef.current = activeTrip;
+  const tripStageRef = useRef(tripStage);
+  tripStageRef.current = tripStage;
+  const camBearingRef = useRef<number>(driverHeading);
+  const camZoomRef = useRef<number>(15.75);
+  const camPitchRef = useRef<number>(52);
+  const lastNavFrameTimeRef = useRef<number>(0);
+  const lastRouteRedrawRef = useRef<number>(0);
+  const lastBrakeStateRef = useRef<boolean>(false);
 
   const prevTripStageRef = useRef(tripStage);
   const prevRecenterRef = useRef(recenterSignal);
@@ -622,11 +655,18 @@ export const UberMap: React.FC<UberMapProps> = ({
     prevNav3DRef.current = isNav3DActive;
     prevPendingOfferIdRef.current = pendingOfferId;
 
+    isNavigatingActiveRef.current = isNavigatingActive;
+    isNav3DActiveRef.current = isNav3DActive;
+    isIntercityActiveRef.current = isIntercityActive;
+
+    const currentDriverPos = driverPosRef.current;
+    const currentDriverHeading = driverHeadingRef.current;
+
     if (pendingOffer && !activeTrip && tripStage === 'idle' && (offerChanged || recenterChanged || stageChanged)) {
       setHasManualPan(false);
       setRouteOverviewMode(false);
       const pts: [number, number][] = [
-        driverPos,
+        currentDriverPos,
         pendingOffer.pickupCoords,
         ...(pendingOffer.stopCoords ? [pendingOffer.stopCoords] : []),
         pendingOffer.dropoffCoords,
@@ -652,28 +692,37 @@ export const UberMap: React.FC<UberMapProps> = ({
     } else if (recenterChanged || stageChanged || (offerChanged && wasOfferOpen && !pendingOffer)) {
       setHasManualPan(false);
       setRouteOverviewMode(false);
-      const ll = mapToLatLng(driverPos);
-      const targetZoom = tripStage !== 'idle' ? (isIntercityActive ? 11.5 : 15.75) : 13;
+      const ll = mapToLatLng(currentDriverPos);
+      const targetZoom = tripStage !== 'idle' ? (isIntercityActive ? 11.6 : 15.85) : 13;
+      const targetPitch = isNav3DActive ? 52 : 0;
+      const targetBearing = isNav3DActive ? currentDriverHeading : 0;
+      camBearingRef.current = targetBearing;
+      camZoomRef.current = targetZoom;
+      camPitchRef.current = targetPitch;
       isEasingUntilRef.current = performance.now() + 480;
       map.easeTo({
         center: [ll.lng, ll.lat],
         zoom: targetZoom,
-        pitch: isNav3DActive ? 52 : 0,
-        bearing: isNav3DActive ? driverHeading : 0,
+        pitch: targetPitch,
+        bearing: targetBearing,
         padding: isNav3DActive
-          ? { top: 210, bottom: 110, left: 0, right: 0 }
+          ? { top: 225, bottom: 105, left: 0, right: 0 }
           : { top: 0, bottom: 0, left: 0, right: 0 },
         duration: 450,
       });
     } else if (nav3DChanged && !manualPanRef.current && !routeOverviewMode) {
-      const ll = mapToLatLng(driverPos);
+      const ll = mapToLatLng(currentDriverPos);
+      const targetPitch = isNav3DActive ? 52 : 0;
+      const targetBearing = isNav3DActive ? currentDriverHeading : 0;
+      camBearingRef.current = targetBearing;
+      camPitchRef.current = targetPitch;
       isEasingUntilRef.current = performance.now() + 410;
       map.easeTo({
         center: [ll.lng, ll.lat],
-        pitch: isNav3DActive ? 52 : 0,
-        bearing: isNav3DActive ? driverHeading : 0,
+        pitch: targetPitch,
+        bearing: targetBearing,
         padding: isNav3DActive
-          ? { top: 210, bottom: 110, left: 0, right: 0 }
+          ? { top: 225, bottom: 105, left: 0, right: 0 }
           : { top: 0, bottom: 0, left: 0, right: 0 },
         duration: 380,
       });
@@ -685,14 +734,145 @@ export const UberMap: React.FC<UberMapProps> = ({
     pendingOffer,
     routePolyline,
     offerTripPolyline,
-    driverPos,
-    driverHeading,
     isIntercityActive,
     isNav3DActive,
+    isNavigatingActive,
     routeOverviewMode,
   ]);
 
-  // Smooth camera tracking along real streets during active navigation
+  // Imperative 60fps driver puck, route trimming & velocity-damped 3D camera tracking
+  useEffect(() => {
+    if (!liveNavFrameRef) return;
+
+    const shortestAngleDelta = (from: number, to: number) =>
+      ((((to - from) % 360) + 540) % 360) - 180;
+
+    liveNavFrameRef.current = (pose: LiveNavFramePose) => {
+      const map = mapRef.current;
+      if (!map) return;
+
+      const now = performance.now();
+      const dt =
+        lastNavFrameTimeRef.current > 0
+          ? Math.min(0.06, Math.max(0.001, (now - lastNavFrameTimeRef.current) / 1000))
+          : 0.016;
+      lastNavFrameTimeRef.current = now;
+
+      driverPosRef.current = pose.pos;
+      driverHeadingRef.current = pose.heading;
+
+      const ll = mapToLatLng(pose.pos);
+
+      // Update camera first so marker relative rotation reads exact new bearing
+      if (
+        isNavigatingActiveRef.current &&
+        !manualPanRef.current &&
+        !routeOverviewModeRef.current &&
+        now >= isEasingUntilRef.current
+      ) {
+        const use3D = isNav3DActiveRef.current;
+        const speedNorm = Math.max(0, Math.min(1, pose.speedMph / (isIntercityActiveRef.current ? 70 : 40)));
+
+        // Smooth camera bearing follow (slightly softer than car nose so bends sweep naturally)
+        const targetBearing = use3D ? pose.heading : 0;
+        const bearAlpha = 1 - Math.exp(-dt * (pose.speedMph < 4 ? 2.4 : 3.9));
+        camBearingRef.current = camBearingRef.current + shortestAngleDelta(camBearingRef.current, targetBearing) * bearAlpha;
+
+        // Speed-adaptive dynamic zoom & pitch (tighter at junctions/stops, broader at speed)
+        const baseZoom = isIntercityActiveRef.current ? 12.1 : 16.35;
+        const speedZoomOut = isIntercityActiveRef.current ? speedNorm * 0.75 : speedNorm * 0.85;
+        const targetZoom = baseZoom - speedZoomOut + (pose.isStopped ? 0.16 : 0);
+        const targetPitch = use3D ? (pose.isStopped ? 55 : 53 - speedNorm * 5.5) : 0;
+        const camAlpha = 1 - Math.exp(-dt * 2.6);
+        camZoomRef.current += (targetZoom - camZoomRef.current) * camAlpha;
+        camPitchRef.current += (targetPitch - camPitchRef.current) * camAlpha;
+
+        const topPad = use3D ? 215 + speedNorm * 28 : 0;
+        const bottomPad = use3D ? 110 - speedNorm * 14 : 0;
+
+        map.jumpTo({
+          center: [ll.lng, ll.lat],
+          bearing: camBearingRef.current,
+          zoom: camZoomRef.current,
+          pitch: camPitchRef.current,
+          padding: { top: topPad, bottom: bottomPad, left: 0, right: 0 },
+        });
+      }
+
+      // Directly move driver puck + rotate arrow + toggle subtle brake light glow
+      const marker = driverMarkerRef.current;
+      if (marker) {
+        marker.setLngLat([ll.lng, ll.lat]);
+        const el = marker.getElement();
+        const rotator = el?.querySelector('[data-driver-rotator]') as HTMLElement | null;
+        if (rotator) {
+          rotator.style.transform = `rotate(${pose.heading - map.getBearing()}deg)`;
+        }
+        const shouldShowBrake = Boolean(pose.isBraking || pose.isStopped);
+        if (shouldShowBrake !== lastBrakeStateRef.current) {
+          lastBrakeStateRef.current = shouldShowBrake;
+          const brakeGlow = el?.querySelector('[data-brake-glow]') as HTMLElement | null;
+          if (brakeGlow) {
+            brakeGlow.style.opacity = shouldShowBrake ? '1' : '0';
+          }
+        }
+      }
+
+      // Smoothly trim active route polyline directly under car's nose (~30fps cap)
+      const fullPoly = fullRoutePolylineRef.current;
+      const trip = activeTripRef.current;
+      if (
+        trip &&
+        isNavigatingActiveRef.current &&
+        fullPoly &&
+        fullPoly.length >= 2 &&
+        now - lastRouteRedrawRef.current >= 33
+      ) {
+        const activeSource = map.getSource('uber-active-route') as maplibregl.GeoJSONSource | undefined;
+        if (activeSource) {
+          lastRouteRedrawRef.current = now;
+          const sliceIdx = Math.min(Math.max(0, pose.wpIdx + 1), fullPoly.length - 1);
+          const trimmedPts = [pose.pos, ...fullPoly.slice(sliceIdx)];
+          const isDropoff = tripStageRef.current === 'enroute' || tripStageRef.current === 'dropoff_arrived';
+          const isIntercity = Boolean(trip.isIntercity);
+          const mainColor = isIntercity
+            ? '#9333EA'
+            : isDropoff
+            ? currentNightModeRef.current
+              ? '#5B9BF8'
+              : '#000000'
+            : '#276EF1';
+          const casingColor = isIntercity
+            ? 'rgba(122,28,121,0.34)'
+            : currentNightModeRef.current
+            ? 'rgba(91,155,248,0.34)'
+            : 'rgba(0,0,0,0.22)';
+          activeSource.setData({
+            type: 'FeatureCollection',
+            features: [
+              {
+                type: 'Feature',
+                properties: { mainColor, casingColor },
+                geometry: {
+                  type: 'LineString',
+                  coordinates: trimmedPts.map((p) => {
+                    const pLL = mapToLatLng(p);
+                    return [pLL.lng, pLL.lat] as [number, number];
+                  }),
+                },
+              },
+            ],
+          });
+        }
+      }
+    };
+
+    return () => {
+      liveNavFrameRef.current = null;
+    };
+  }, [liveNavFrameRef]);
+
+  // Smooth camera tracking fallback & route overview mode
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -723,7 +903,7 @@ export const UberMap: React.FC<UberMapProps> = ({
 
     if (performance.now() < isEasingUntilRef.current) return;
 
-    if (isNavigatingActive) {
+    if (isNavigatingActive && !liveNavFrameRef) {
       const ll = mapToLatLng(driverPos);
       map.jumpTo({
         center: [ll.lng, ll.lat],
@@ -746,6 +926,7 @@ export const UberMap: React.FC<UberMapProps> = ({
     fullRoutePolyline,
     routePolyline,
     compact,
+    liveNavFrameRef,
   ]);
 
   // Update London Zones, Traffic Corridors, Surge Heat Polygons & Busy Soon Rings
@@ -1112,10 +1293,12 @@ export const UberMap: React.FC<UberMapProps> = ({
         }
       }
 
+      const routeStartPos =
+        isNavigatingActive && liveNavFrameRef ? driverPosRef.current : driverPos;
       const activePts: Coordinates[] =
         routePolyline && routePolyline.length >= 2
-          ? [driverPos, ...routePolyline.slice(1)]
-          : [driverPos, endCoord];
+          ? [routeStartPos, ...routePolyline.slice(1)]
+          : [routeStartPos, endCoord];
 
       const activeLngLats = activePts.map((p) => {
         const ll = mapToLatLng(p);
@@ -1484,12 +1667,15 @@ export const UberMap: React.FC<UberMapProps> = ({
     const map = mapRef.current;
     if (!map) return;
 
-    const ll = mapToLatLng(driverPos);
+    const useLivePose = isNavigatingActive && Boolean(liveNavFrameRef);
+    const effectivePos = useLivePose ? driverPosRef.current : driverPos;
+    const effectiveHeading = useLivePose ? driverHeadingRef.current : driverHeading;
+    const ll = mapToLatLng(effectivePos);
     const gpsBlue = isLiveGps || blueGpsActive;
     const ringBorder = gpsBlue ? '#276EF1' : nightMode ? '#FFFFFF' : '#000000';
     const arrowFill = gpsBlue ? '#276EF1' : nightMode ? '#FFFFFF' : '#000000';
     const bgPuck = nightMode ? '#1E2028' : '#FFFFFF';
-    const relativeRotation = driverHeading - map.getBearing();
+    const relativeRotation = effectiveHeading - map.getBearing();
 
     const pulseHtml =
       (onlineStatus === 'online' || gpsBlue) && tripStage === 'idle'
@@ -1528,11 +1714,17 @@ export const UberMap: React.FC<UberMapProps> = ({
           </div>`
         : '';
 
+    const brakeGlowHtml = isNavigatingActive
+      ? `<div data-brake-glow style="position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);width:22px;height:7px;border-radius:9999px;background:#EF4444;box-shadow:0 0 12px 3px rgba(239,68,68,0.85);opacity:${
+          lastBrakeStateRef.current ? '1' : '0'
+        };transition:opacity 180ms ease;pointer-events:none;"></div>`
+      : '';
     const innerHtml = `
       <div style="position:relative;width:40px;height:40px;pointer-events:none;">
         ${pulseHtml}
-        <div data-driver-rotator style="position:relative;width:40px;height:40px;transform:rotate(${relativeRotation}deg);display:flex;align-items:center;justify-content:center;">
+        <div data-driver-rotator style="position:relative;width:40px;height:40px;transform:rotate(${relativeRotation}deg);display:flex;align-items:center;justify-content:center;will-change:transform;">
           ${coneHtml}
+          ${brakeGlowHtml}
           <div style="position:relative;width:40px;height:40px;border-radius:9999px;background:${bgPuck};border:3px solid ${ringBorder};box-shadow:0 6px 18px rgba(0,0,0,0.34);display:flex;align-items:center;justify-content:center;">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
               <path d="M12 3L4.5 19.5L12 16L19.5 19.5L12 3Z" fill="${arrowFill}" />
@@ -1561,12 +1753,14 @@ export const UberMap: React.FC<UberMapProps> = ({
         .setLngLat([ll.lng, ll.lat])
         .addTo(map);
     } else {
-      driverMarkerRef.current.setLngLat([ll.lng, ll.lat]);
+      if (!useLivePose) {
+        driverMarkerRef.current.setLngLat([ll.lng, ll.lat]);
+      }
       const el = driverMarkerRef.current.getElement();
       if (el.dataset.stateSig !== stateSig) {
         el.dataset.stateSig = stateSig;
         el.innerHTML = innerHtml;
-      } else {
+      } else if (!useLivePose) {
         const rotator = el.querySelector('[data-driver-rotator]') as HTMLElement | null;
         if (rotator) {
           rotator.style.transform = `rotate(${relativeRotation}deg)`;

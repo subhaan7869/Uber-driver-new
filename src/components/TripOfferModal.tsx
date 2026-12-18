@@ -38,6 +38,7 @@ interface TripOfferModalProps {
   radarRefreshSecLeft?: number;
   onDeclineRadarItem?: (offer: TripOffer) => void;
   onCloseRadarList?: () => void;
+  isQueuedSmartDropoff?: boolean;
 }
 
 export const TripOfferModal: React.FC<TripOfferModalProps> = ({
@@ -54,6 +55,7 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
   radarRefreshSecLeft = 60,
   onDeclineRadarItem,
   onCloseRadarList,
+  isQueuedSmartDropoff = false,
 }) => {
   const [secondsLeft, setSecondsLeft] = useState(offer.expiresInSec);
   const matchingId = initialMatchingId;
@@ -81,6 +83,11 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
 
   const handleAction = (targetOffer: TripOffer) => {
     triggerHaptic('accept');
+    // Smart Drop-Off queued jobs always accept straight into the next-trip queue
+    if (isQueuedSmartDropoff) {
+      onAccept(targetOffer);
+      return;
+    }
     // Trip Radar jobs collapse into the small Trip Radar pill while matching in the background
     if ((targetOffer.type === 'radar' || showRadarList) && onMoveToRadarMatch) {
       onMoveToRadarMatch(targetOffer);
@@ -346,7 +353,7 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
             </div>
             <p className="text-[13px] text-[#545454] dark:text-neutral-400">
               {matchingId
-                ? 'Checking driver availability — hold tight for up to 10s...'
+                ? 'Checking driver availability — hold tight for up to 6s...'
                 : `${radarOffers.length} shared requests sent to nearby drivers & couriers`}
             </p>
           </div>
@@ -378,7 +385,7 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
     );
   }
 
-  const isExclusive = offer.type === 'exclusive';
+  const isExclusive = isQueuedSmartDropoff || offer.type === 'exclusive';
 
   // Dedicated Live Uber Reserve Invitation Card (e.g. Event Pre-Booked Pickup)
   if (offer.isReserveOffer) {
@@ -504,6 +511,15 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
 
     return (
       <div className="bg-white dark:bg-[#141416] rounded-2xl shadow-2xl border border-black/10 dark:border-white/10 overflow-hidden w-full">
+        {isQueuedSmartDropoff && (
+          <div className="px-4 py-2 bg-[#064E3B] text-white flex items-center justify-between gap-2 text-[12px] font-bold">
+            <span className="inline-flex items-center gap-1.5 truncate">
+              <Clock className="w-3.5 h-3.5 text-[#34D399] shrink-0" />
+              <span className="truncate">Smart Drop-Off · Next delivery near drop-off</span>
+            </span>
+            <span className="tabular-nums text-white/80 shrink-0">{secondsLeft}s</span>
+          </div>
+        )}
         {/* Uber Eats Green Countdown Strip */}
         <div className="w-full h-1 bg-[#EEEEEE] dark:bg-white/10">
           <div
@@ -527,7 +543,7 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
                   )}
                 </span>
                 <span className="text-[14px] font-semibold text-[#06C167] dark:text-[#34D399]">
-                  Exclusive
+                  {isQueuedSmartDropoff ? 'Smart Next' : 'Exclusive'}
                 </span>
               </div>
 
@@ -618,7 +634,11 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
             onClick={() => handleAction(offer)}
             className="w-full h-12 rounded-xl text-[16px] font-bold text-white bg-[#06C167] hover:bg-[#05AD5C] transition-all active:scale-[0.98] disabled:opacity-75 tabular-nums"
           >
-            {matchingId === offer.id ? `Matching... (${matchingSecLeft}s)` : 'Accept'}
+            {matchingId === offer.id
+              ? `Matching... (${matchingSecLeft}s)`
+              : isQueuedSmartDropoff
+              ? 'Accept Next Delivery'
+              : 'Accept'}
           </button>
         </div>
       </div>
@@ -628,6 +648,15 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
   // Normal Exclusive Ride Card (UberX / Comfort / UberXL / Uber Pet / Intercity)
   return (
     <div className="bg-white dark:bg-[#141416] rounded-2xl shadow-2xl border border-black/10 dark:border-white/10 overflow-hidden w-full">
+      {isQueuedSmartDropoff && (
+        <div className="px-4 py-2 bg-[#111827] text-white flex items-center justify-between gap-2 text-[12px] font-bold">
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <Clock className="w-3.5 h-3.5 text-[#60A5FA] shrink-0" />
+            <span className="truncate">Smart Drop-Off · Starts right after current trip</span>
+          </span>
+          <span className="tabular-nums text-white/80 shrink-0">{secondsLeft}s</span>
+        </div>
+      )}
       {offer.eventVenue && offer.eventSport && (
         <div className="px-4 py-2 bg-[#FDF2F6] dark:bg-[#2B141D] border-b border-[#D91B5C]/20 flex items-center justify-between gap-2 text-[12px] font-bold text-[#B9154D] dark:text-rose-300">
           <span className="inline-flex items-center gap-1.5 truncate">
@@ -663,7 +692,7 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
               {offer.serviceName}
             </span>
             <span className="text-[13px] font-semibold text-[#276EF1] dark:text-[#7AB0FF]">
-              Exclusive
+              {isQueuedSmartDropoff ? 'Smart Next' : 'Exclusive'}
             </span>
             {offer.paymentMethod === 'cash' && (
               <span className="inline-flex items-center gap-1 text-[#05944F] text-[12px] font-extrabold">
@@ -815,6 +844,10 @@ export const TripOfferModal: React.FC<TripOfferModalProps> = ({
         >
           {matchingId === offer.id
             ? `Matching... (${matchingSecLeft}s)`
+            : isQueuedSmartDropoff
+            ? offer.isIntercity
+              ? 'Accept Next Intercity Ride'
+              : 'Accept Next Trip'
             : offer.isIntercity
             ? 'Accept Intercity Ride'
             : 'Accept'}

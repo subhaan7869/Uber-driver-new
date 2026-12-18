@@ -1,6 +1,12 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  doc,
+  Firestore,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+} from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const customAuthDomain =
@@ -16,7 +22,25 @@ export const effectiveFirebaseConfig = {
 };
 
 export const app = initializeApp(effectiveFirebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+function createFirestoreInstance(): Firestore {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        experimentalForceLongPolling: true,
+        experimentalLongPollingOptions: {
+          timeoutSeconds: 20,
+        },
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
+export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -109,15 +133,65 @@ export function handleFirestoreError(
 }
 
 let connectionTested = false;
+let onlineRetryAttached = false;
+
+async function probeFirestoreRestReachability(): Promise<boolean> {
+  if (!firebaseConfig.projectId || !firebaseConfig.firestoreDatabaseId || !firebaseConfig.apiKey) {
+    return false;
+  }
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/${encodeURIComponent(
+    firebaseConfig.firestoreDatabaseId
+  )}/documents/test/connection?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+  try {
+    const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+    // 200, 403 (PERMISSION_DENIED), or 404 confirm the named Firestore database is live & reachable.
+    return res.status === 200 || res.status === 403 || res.status === 404;
+  } catch {
+    return false;
+  }
+}
 
 export async function testConnection(): Promise<void> {
   if (connectionTested) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (!onlineRetryAttached && typeof window !== 'undefined') {
+      onlineRetryAttached = true;
+      window.addEventListener(
+        'online',
+        () => {
+          onlineRetryAttached = false;
+          void testConnection();
+        },
+        { once: true }
+      );
+    }
+    return;
+  }
   connectionTested = true;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration — the Firestore client is offline.');
+      const reachable = await probeFirestoreRestReachability();
+      if (!reachable) {
+        console.error('Please check your Firebase configuration — the Firestore client is offline.');
+      } else {
+        // Database is live and reachable; allow a future retry once transient network settles.
+        connectionTested = false;
+        if (!onlineRetryAttached && typeof window !== 'undefined') {
+          onlineRetryAttached = true;
+          window.addEventListener(
+            'online',
+            () => {
+              onlineRetryAttached = false;
+              void testConnection();
+            },
+            { once: true }
+          );
+        }
+      }
     }
     // Expected permission/not-found errors on test/connection verify network connectivity succeeded.
   }

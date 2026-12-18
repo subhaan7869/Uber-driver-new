@@ -662,50 +662,6 @@ export const ActiveTripSheet: React.FC<ActiveTripSheetProps> = ({
         </div>
       )}
 
-      {/* Back-to-Back Queued Next Trip Offer */}
-      {queuedOffer && stage === 'enroute' && (
-        <div className="bg-[#111111] text-white rounded-2xl p-3.5 shadow-2xl border border-white/15 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="px-2 py-0.5 rounded bg-[#276EF1] text-[10.5px] font-bold">
-                SMART NEXT TRIP
-              </span>
-              <span className="px-2 py-0.5 rounded bg-[#05944F]/25 text-[#4ADE80] text-[10.5px] font-bold tabular-nums">
-                £{((queuedOffer.fare / Math.max(1, queuedOffer.tripMinutes + queuedOffer.pickupMinutes)) * 60).toFixed(0)}/hr
-              </span>
-              {queuedOffer.isIntercity && (
-                <span className="px-2 py-0.5 rounded bg-[#7A1C79] text-[10.5px] font-bold">
-                  Intercity
-                </span>
-              )}
-            </div>
-            <p className="text-[15px] font-extrabold mt-1 tabular-nums truncate">
-              £{queuedOffer.fare.toFixed(2)} · {queuedOffer.serviceName} ({queuedOffer.tripMiles} mi)
-            </p>
-            <p className="text-[11.5px] text-white/70 truncate">
-              Near drop-off · {queuedOffer.pickupAddress} → {queuedOffer.dropoffArea}
-            </p>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={onDeclineQueued}
-              className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center"
-              aria-label="Decline queued ride"
-            >
-              <X className="w-4 h-4 text-white" />
-            </button>
-            <button
-              type="button"
-              onClick={onAcceptQueued}
-              className="px-3.5 h-9 rounded-xl bg-[#276EF1] hover:bg-[#1E5CD4] text-[12.5px] font-bold"
-            >
-              Accept
-            </button>
-          </div>
-        </div>
-      )}
-
       <div
         style={{
           transform: dragOffsetY !== 0 ? `translateY(${dragOffsetY}px)` : undefined,
